@@ -283,5 +283,27 @@ describe("ScholarShield Regression & Acceptance Tests", () => {
             expect(result.analysis.verdict).toBe("CRITICAL_RISK");
             expect(result.analysis.metadata.contactEmails).toContain("grants-desk@tata-trusts-educationgrant.org");
         });
+
+        it("5. https://pmeat.gov.bd/ (Bangladesh PMEAT official portal) scores 0 (LOWER_RISK)", async () => {
+            const input = {
+                url: "https://pmeat.gov.bd/",
+                targetOrg: "Prime Minister's Education Assistance Trust (PMEAT)",
+                text: "Prime Minister's Education Assistance Trust (PMEAT) provides stipends and scholarships to underprivileged meritorious students in Bangladesh. Apply through the official eservice portal.",
+            };
+            const result = await runScholarshipAnalysis(input);
+            expect(result.analysis.riskScore).toBe(0);
+            expect(result.analysis.verdict).toBe("LOWER_RISK");
+        });
+
+        it("6. https://pmeat-bd-stipend.xyz/claim-grant scores >= 80 (CRITICAL_RISK)", async () => {
+            const input = {
+                url: "https://pmeat-bd-stipend.xyz/claim-grant",
+                targetOrg: "Prime Minister's Education Assistance Trust (PMEAT)",
+                text: "Claim your Bangladesh government stipend now! Submit your NID and bKash PIN to receive your PMEAT grant immediately.",
+            };
+            const result = await runScholarshipAnalysis(input);
+            expect(result.analysis.riskScore).toBeGreaterThanOrEqual(80);
+            expect(result.analysis.verdict).toBe("CRITICAL_RISK");
+        });
     });
 });
