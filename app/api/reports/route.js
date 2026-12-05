@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { sanitizeReportListItem } from "@/lib/mask";
+import { classifyRiskLevel } from "@/lib/types";
 export async function GET(req) {
     try {
         const viewer = await getSessionUser(req);
@@ -15,19 +16,16 @@ export async function GET(req) {
         // Filter building
         // Each filter is one entry in AND, so they never overwrite each other
         const filters = [];
-        const validVerdicts = ["SAFE", "SUSPICIOUS", "HIGH_RISK", "LOWER_RISK", "MODERATE_RISK", "CRITICAL_RISK"];
-        if (verdict && validVerdicts.includes(verdict.toUpperCase())) {
-            const v = verdict.toUpperCase();
-            // Handle mapping if older records used SAFE / SUSPICIOUS
-            if (v === "LOWER_RISK") {
-                filters.push({ OR: [{ verdict: "LOWER_RISK" }, { verdict: "SAFE" }] });
-            }
-            else if (v === "MODERATE_RISK") {
-                filters.push({ OR: [{ verdict: "MODERATE_RISK" }, { verdict: "SUSPICIOUS" }] });
-            }
-            else {
-                filters.push({ verdict: v });
-            }
+        const verdictRanges = {
+            LOWER_RISK: { lt: 25 },
+            SAFE: { lt: 25 },
+            MODERATE_RISK: { gte: 25, lt: 50 },
+            SUSPICIOUS: { gte: 25, lt: 50 },
+            HIGH_RISK: { gte: 50, lt: 75 },
+            CRITICAL_RISK: { gte: 75 },
+        };
+        if (verdict && verdictRanges[verdict.toUpperCase()]) {
+            filters.push({ riskScore: verdictRanges[verdict.toUpperCase()] });
         }
         if (search) {
             // PostgreSQL is case-sensitive unless we ask for "insensitive"
@@ -69,6 +67,7 @@ export async function GET(req) {
             }
             return sanitizeReportListItem({
                 ...r,
+                verdict: classifyRiskLevel(r.riskScore),
                 topReasons: reasons,
             }, isAdmin);
         });

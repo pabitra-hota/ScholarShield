@@ -117,6 +117,19 @@ export function ReportView({ report, isAdminView = false }) {
         { id: "content", title: "Content Similarity", icon: FileCheck2, maxPts: MAX_CONTRIBUTIONS.content, result: report.analyzerResults?.content },
         { id: "language", title: "Language & Credential Risk", icon: Flame, maxPts: MAX_CONTRIBUTIONS.language, result: report.analyzerResults?.language },
     ];
+    const categorySum = analyzers.reduce((sum, item) => {
+        const contribution = Math.min(item.maxPts, Math.max(0, item.result?.scoreContribution ?? 0));
+        return sum + contribution;
+    }, 0);
+    const metaOverride = report.metadata?.scoreOverride;
+    const criticalCount = suspiciousFlags.filter((f) => f.severity === "CRITICAL").length;
+    const highCount = suspiciousFlags.filter((f) => f.severity === "HIGH").length;
+    const appliedFloor = metaOverride?.floor
+        || (criticalCount > 0 && categorySum < 80 && report.riskScore >= 80
+            ? 80
+            : highCount >= 2 && categorySum < 65 && report.riskScore >= 65
+                ? 65
+                : null);
     const ssl = sslStatusDisplay(report.metadata);
     const orgVerif = orgVerificationDisplay(report.metadata);
     return (<div className="max-w-7xl mx-auto space-y-8 pb-16 print-page">
@@ -349,6 +362,16 @@ export function ReportView({ report, isAdminView = false }) {
           <span className="text-xs text-muted-foreground">Click any analyzer to inspect details</span>
         </div>
 
+        {appliedFloor && (<div className="flex items-start gap-2.5 p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-foreground">
+            <Info className="w-4 h-4 text-amber-500 shrink-0 mt-0.5"/>
+            <p className="leading-relaxed">
+              <strong>Minimum Score Floor Applied:</strong>{" "}
+              {appliedFloor === 80
+                    ? `Category contributions summed to ${categorySum}/100, and at least one CRITICAL indicator triggered a minimum floor of 80 (final score: ${report.riskScore}/100).`
+                    : `Category contributions summed to ${categorySum}/100, and ${highCount} HIGH indicators triggered a minimum floor of 65 (final score: ${report.riskScore}/100).`}
+            </p>
+          </div>)}
+
         <div className="space-y-3">
           {analyzers.map((item) => {
             const Icon = item.icon;
@@ -393,7 +416,7 @@ export function ReportView({ report, isAdminView = false }) {
                     <div className="flex flex-wrap items-center justify-between text-xs text-muted-foreground bg-card/80 p-2.5 rounded-lg border border-border/70">
                       <span>Category Final Contribution: <strong className="text-foreground">+{contribution} pts</strong></span>
                       <span>Category Maximum Cap: <strong className="text-foreground">{item.maxPts} pts</strong></span>
-                      <span>Uncapped Raw Flags Sum: <strong className="text-foreground">{result?.score ?? 0} pts</strong></span>
+                      <span>Uncapped Raw Flags Sum: <strong className="text-foreground">{result?.rawScore ?? result?.score ?? 0} pts</strong></span>
                     </div>
                     {flags.length > 0 ? (<div className="space-y-2">
                         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Findings:</span>

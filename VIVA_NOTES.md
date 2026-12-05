@@ -97,3 +97,47 @@ For `https://` URLs, TLS verifies the certificate against the hostname (SNI). Co
 
 **Q3. Why is trusting `x-forwarded-for.split(",")[0]` unsafe for rate limiting?**
 A client can send any fake `X-Forwarded-For: 1.2.3.4` header on every request to pretend to be a new user and bypass brute-force limits. We only trust platform-overwritten headers (`x-vercel-forwarded-for` on Vercel, or the proxy-appended rightmost hop when `TRUST_PROXY=true`).
+
+
+---
+
+## Batch 2: Correctness
+
+### What changed
+- **Consistent risk levels & filtering:**
+  - Updated [components/dashboard-table.js](components/dashboard-table.js) (exported `filterAndSortReports`) and [app/api/reports/route.js](app/api/reports/route.js) to derive and filter verdicts from `riskScore` using `classifyRiskLevel(riskScore)` / score range bounds (`< 25`, `25–49`, `50–74`, `>= 75`) instead of comparing stale stored verdict strings like `"SAFE"`, `"SUSPICIOUS"`, or `"HIGH_RISK"`.
+  - Updated [app/report/[id]/page.js](app/report/[id]/page.js) so `generateMetadata` and `formattedReport` derive the risk level from `classifyRiskLevel(report.riskScore)`.
+- **Aligned seed data & analyzer shapes:**
+  - Updated [prisma/seed.js](prisma/seed.js) so all seeded `ScanReport` records use `classifyRiskLevel(riskScore)` verdicts (`LOWER_RISK`, `MODERATE_RISK`, `CRITICAL_RISK`), valid confidence levels (`SUBSTANTIAL`, `PARTIAL`), and the exact live engine `analyzerResults` structure (`analyzerName`, `rawScore`, `score`, `maxContribution`, `scoreContribution`, `flags`, `evidence`) plus full flag objects with `category` and `status`.
+  - Fixed [app/report/[id]/page.js](app/report/[id]/page.js) fallback `defaultAnalyzerResult` to use `MAX_CONTRIBUTIONS.language` (`35`) instead of `10`.
+- **Transparent scoring breakdown & floor explanations:**
+  - All five analyzers ([domain-analyzer.js](lib/analyzers/domain-analyzer.js), [payment-analyzer.js](lib/analyzers/payment-analyzer.js), [fake-org-analyzer.js](lib/analyzers/fake-org-analyzer.js), [copied-content-analyzer.js](lib/analyzers/copied-content-analyzer.js), [suspicious-language-analyzer.js](lib/analyzers/suspicious-language-analyzer.js)) now return an uncapped `rawScore`, and `domain-analyzer` returns `score: 0` when no domain is supplied.
+  - Updated [lib/risk.js](lib/risk.js) to compute `categorySum` and attach `scoreOverride` (`TRUST_CEILING_ZERO`, `CRITICAL_FLOOR_80`, `HIGH_FLOOR_65`) into `metadata`.
+  - Updated [components/report-view.js](components/report-view.js) to render `{result?.rawScore ?? result?.score ?? 0} pts` for **Uncapped Raw Flags Sum** and show a **Minimum Score Floor Applied** banner explaining when a floor of `80` or `65` raised the final score above the sum of category caps.
+- **Shared dashboard & stats computation:**
+  - Created [lib/stats.js](lib/stats.js) (`CATEGORY_LABELS`, `buildDashboardStats`, `getDashboardStats`) so both [app/api/stats/route.js](app/api/stats/route.js) and [app/dashboard/page.js](app/dashboard/page.js) aggregate across all `ScanReport` rows with matching category labels instead of computing `/api/stats` vs `take: 100` separately.
+- **Deduplicated brand impersonation & improved bilingual/clause checks:**
+  - Removed duplicate `BRAND_DOMAIN_IMPERSONATION` flags in [domain-analyzer.js](lib/analyzers/domain-analyzer.js) (keeps single `BRAND_HIJACKING`) and [fake-org-analyzer.js](lib/analyzers/fake-org-analyzer.js) (keeps single `ORG_DOMAIN_MISMATCH`).
+  - Extracted shared `splitIntoClauses` in [lib/analyzers/clauses.js](lib/analyzers/clauses.js). [suspicious-language-analyzer.js](lib/analyzers/suspicious-language-analyzer.js) now evaluates negation and advisory warning phrases (e.g., `"Beware of messages asking you to share your OTP"`) per clause.
+  - Updated [payment-analyzer.js](lib/analyzers/payment-analyzer.js) to split by clause, detect UPI handles without the `"UPI:"` prefix when paired with payment context (while ignoring `.tld` emails like `@harvard.edu`, `@gmail.com`, `@chevening.org`), match `"rupaye 499"` word order, and detect Devanagari Hindi and Odia fee demands (plus English, Hindi, and Odia `"no fee"` negations).
+- Added [tests/batch2-correctness.test.js](tests/batch2-correctness.test.js) covering all Batch 2 fixes.
+
+### Syllabus units
+- **Unit II** (React Client Components, reusable helpers & UI state in `DashboardTable` / `ReportView`), **Unit III** (App Router Server Components, shared server data utilities in `lib/stats.js`, API route handlers in `/api/reports` and `/api/stats`), **Unit IV** (Prisma query filters and seed data consistency), **Unit VI** (Vitest unit & integration testing, NLP/heuristic correctness).
+
+### How it works, in simple words
+- **Score as single source of truth:** Instead of trusting old stored text labels (`SAFE`, `SUSPICIOUS`, `HIGH_RISK`), both SQL queries (`/api/reports`) and React table filters (`filterAndSortReports`) map `riskScore` directly to `LOWER_RISK` (`< 25`), `MODERATE_RISK` (`25–49`), `HIGH_RISK` (`50–74`), and `CRITICAL_RISK` (`>= 75`).
+- **One shared stats module:** `app/dashboard/page.js` used to take only the latest 100 rows and divide by `totalScans` while `/api/stats` queried all rows with different chart labels. Moving the aggregation into `lib/stats.js` guarantees the page and the JSON endpoint show identical KPIs and chart category names.
+- **Minimum score floors:** One severe fraud signal (like an OTP demand `CRITICAL` flag contributing `+35` from Language) can still indicate high danger even if other analyzers found nothing (`categorySum = 35`). Rule B sets a minimum floor of `80` for any `CRITICAL` flag (and Rule C sets `65` for 2+ `HIGH` flags). Showing this `scoreOverride` banner in `ReportView` explains why `35 != 80` transparently.
+- **Clause-level checking & UPI suffix matching:** Splitting text into clauses before matching prevents `"Never share your OTP"` from cancelling `"Share your ATM PIN now"`. For UPI IDs like `grant@okaxis`, requiring a payment verb/noun in the same clause AND excluding addresses with standard domain extensions (`.edu`, `.com`, `.org`) avoids false positives on normal contact emails.
+
+### Likely viva questions
+
+**Q1. Why filter `/api/reports` by numeric `riskScore` ranges instead of checking the stored `verdict` string column?**
+`classifyRiskLevel(riskScore)` is the single definition of risk tiers (`0–24`, `25–49`, `50–74`, `75–100`). Older database rows or manually inserted records might store legacy verdict strings like `"SAFE"`, `"SUSPICIOUS"`, or `"HIGH_RISK"` for score `92`. Filtering `riskScore` directly handles every historical record consistently without needing a risky batch rewrite first.
+
+**Q2. What bug existed between `/dashboard` KPIs and `/api/stats` when more than 100 scans were in the database?**
+`app/dashboard/page.js` used `take: 100` to fetch at most 100 rows, summed those 100 rows' `riskScore` values, and then divided by `totalScans` (`count()` across the whole table, e.g., `120`), shrinking the average score and flagged percentage artificially and using inconsistent chart category names. Extracting `getDashboardStats()` into `lib/stats.js` ensures both read the same full dataset and labels.
+
+**Q3. How do you detect unprefixed UPI handles like `grant@okaxis` without falsely flagging `admissions@harvard.edu` or `help@gmail.com`?**
+Normal emails almost always end with a public DNS top-level domain after `@` (like `.edu`, `.com`, `.org`, `.in`), whereas Indian UPI VPAs use bank handle suffixes (`@okaxis`, `@ybl`, `@oksbi`, `@paytm`) with no dot after `@`. We only flag `user@handle` when there is no dot in the handle suffix AND the same clause mentions payment/transfer words (`pay`, `send`, `fee`, `rupees`, etc.).

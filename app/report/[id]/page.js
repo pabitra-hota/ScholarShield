@@ -2,13 +2,15 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getServerSessionUser } from "@/lib/auth";
 import { maskTextIdentifiers, sanitizeScanReportForViewer } from "@/lib/mask";
+import { MAX_CONTRIBUTIONS } from "@/lib/risk";
+import { classifyRiskLevel } from "@/lib/types";
 import { ReportView } from "@/components/report-view";
 export async function generateMetadata({ params }) {
     const { id } = await params;
     const [report, viewer] = await Promise.all([
         prisma.scanReport.findUnique({
             where: { id },
-            select: { title: true, verdict: true, domain: true },
+            select: { title: true, riskScore: true, verdict: true, domain: true },
         }),
         getServerSessionUser(),
     ]);
@@ -17,15 +19,17 @@ export async function generateMetadata({ params }) {
     }
     const isAdmin = viewer?.role === "ADMIN";
     const safeTitle = isAdmin ? report.title : maskTextIdentifiers(report.title);
+    const level = classifyRiskLevel(report.riskScore);
     return {
-        title: `${safeTitle || "Scholarship Scan"} (${report.verdict}) — ScholarShield Report`,
-        description: `ScholarShield verification result for ${report.domain || "scholarship"}: ${report.verdict}.`,
+        title: `${safeTitle || "Scholarship Scan"} (${level}) — ScholarShield Report`,
+        description: `ScholarShield verification result for ${report.domain || "scholarship"}: ${level}.`,
     };
 }
 /** Default analyzer result when JSON parsing fails */
 function defaultAnalyzerResult(name, maxContribution) {
     return {
         analyzerName: name,
+        rawScore: 0,
         score: 0,
         maxContribution,
         scoreContribution: 0,
@@ -48,11 +52,11 @@ export default async function ReportPage({ params }) {
     // Parse JSON fields stored in SQLite
     let topReasons = [];
     let analyzerResults = {
-        domain: defaultAnalyzerResult("Domain Analyzer", 25),
-        payment: defaultAnalyzerResult("Payment Demand Analyzer", 25),
-        fakeOrg: defaultAnalyzerResult("Organization Verification", 15),
-        content: defaultAnalyzerResult("Copied Content Analyzer", 15),
-        language: defaultAnalyzerResult("Suspicious Language Analyzer", 10),
+        domain: defaultAnalyzerResult("Domain Analyzer", MAX_CONTRIBUTIONS.domain),
+        payment: defaultAnalyzerResult("Payment Demand Analyzer", MAX_CONTRIBUTIONS.payment),
+        fakeOrg: defaultAnalyzerResult("Organization Verification", MAX_CONTRIBUTIONS.fakeOrg),
+        content: defaultAnalyzerResult("Copied Content Analyzer", MAX_CONTRIBUTIONS.content),
+        language: defaultAnalyzerResult("Suspicious Language Analyzer", MAX_CONTRIBUTIONS.language),
     };
     let flags = [];
     let metadata = {};
@@ -82,7 +86,7 @@ export default async function ReportPage({ params }) {
     }
     const formattedReport = {
         ...report,
-        verdict: report.verdict,
+        verdict: classifyRiskLevel(report.riskScore),
         confidence: report.confidence,
         topReasons,
         analyzerResults,
