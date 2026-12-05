@@ -60,7 +60,7 @@ describe("ScholarShield Authentication System", () => {
     });
     it("validates session via /api/auth/me and handles /api/auth/logout", async () => {
         const passwordHash = await hashPassword(testPassword);
-        const user = await prisma.user.create({
+        await prisma.user.create({
             data: {
                 email: testEmail,
                 name: "Session Test User",
