@@ -1,8 +1,17 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "../../../lib/prisma";
 import { checkRateLimit, getClientIp } from "../../../lib/rate-limit";
 import { requireAdmin, verifySameOrigin } from "../../../lib/auth";
+function safeRevalidate(targetPath) {
+    try {
+        revalidatePath(targetPath);
+    }
+    catch {
+        // Ignored outside Next.js server request context
+    }
+}
 const reportScamSchema = z.object({
     url: z.string().trim().url({ message: "Please provide a valid URL (starting with http:// or https://)" }),
     orgName: z.string().trim().optional(),
@@ -151,6 +160,8 @@ export async function PATCH(req) {
                     reportedCount: 1,
                 },
             });
+            safeRevalidate("/report-scam");
+            safeRevalidate("/admin");
             return NextResponse.json({
                 success: true,
                 id: updated.id,
@@ -170,6 +181,8 @@ export async function PATCH(req) {
                         : report.evidenceNotes,
                 },
             });
+            safeRevalidate("/report-scam");
+            safeRevalidate("/admin");
             return NextResponse.json({
                 success: true,
                 id: updated.id,

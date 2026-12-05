@@ -185,3 +185,49 @@ In `lib/engine.js`, the `ScanReport` is persisted first, and `linkScanReportToSc
 
 **Q3. How does your extractor avoid confusing `grant@okaxis` with an email address or `admissions@harvard.edu` with a UPI ID?**
 Internet email domains always contain at least one dot (`@harvard.edu`, `@gmail.com`), while Indian UPI VPA handles have a dotless PSP suffix (`@okaxis`, `@ybl`, `@oksbi`). `extractUpiIds` uses a negative lookahead forbidding a dot-label after the handle and checks known UPI suffixes or payment words nearby, while `extractEmails` requires a valid dotted domain and skips whitelisted `.edu`/`.gov`/official domains.
+
+
+---
+
+## Batch 4: Family pages and `/admin`
+
+### What changed
+- **Server-side masked family data layer ([lib/dna/family.js](lib/dna/family.js)):**
+  - Added `getApprovedFamilyIds`, `getApprovedFamiliesList`, `getPublicApprovedFamilyById`, `getPublicMaskedMemberSummary`, `getAdminFamiliesList`, and `getAdminCommunityReports`.
+  - Public helpers enforce `status: "APPROVED"` so `PENDING` and `REJECTED` scam families return `null` (`404` via `notFound()`).
+  - All queries use explicit Prisma `select` omitting `rawText`, `rawMatch`, and `reporterEmail`, and mask UPI IDs, phone numbers, emails, and descriptions on the server before reaching client props or JSON responses.
+- **Public family pages, nested layout, ISR, `@modal` parallel/intercepting routes & lazy SVG graph:**
+  - [app/family/page.js](app/family/page.js): ISR directory (`revalidate = 60`) listing moderator-approved campaigns.
+  - [app/family/[id]/layout.js](app/family/[id]/layout.js): Nested layout for `/family/[id]` receiving `{ children, modal }`.
+  - [app/family/[id]/page.js](app/family/[id]/page.js) & [app/family/[id]/default.js](app/family/[id]/default.js): ISR cluster page (`generateStaticParams`, `revalidate = 60`) rendering matched identifiers, chronological activity timeline, reported member cards, and `<FamilyGraphLoader>` (`"reported"`, never `"proven scammer"`).
+  - [app/family/[id]/@modal/default.js](app/family/[id]/@modal/default.js), [app/family/[id]/@modal/(.)members/[reportId]/page.js](app/family/[id]/@modal/(.)members/[reportId]/page.js), and [app/family/[id]/members/[reportId]/page.js](app/family/[id]/members/[reportId]/page.js): Clicking a member opens `<FamilyModal><MaskedMemberSummary isModal/></FamilyModal>` via client-side interception, while direct navigation or refresh loads the full member summary page cleanly.
+  - [components/family-graph.js](components/family-graph.js) & [components/family-graph-loader.js](components/family-graph-loader.js): Responsive SVG connection graph lazy-loaded inside a Client Component with `next/dynamic(..., { ssr: false })`.
+- **Admin moderation console & API:**
+  - [app/admin/page.js](app/admin/page.js) & [components/admin-console.js](components/admin-console.js): Server-protected moderation dashboard (`getServerSessionUser`, redirects to `/login?next=/admin` when logged out, blocks non-`ADMIN` accounts without querying data) with server-masked Scam DNA Families and Community Reports moderation queues.
+  - [app/api/admin/families/route.js](app/api/admin/families/route.js): Admin-protected `GET` (server-masked) and `PATCH` (`verifySameOrigin`, `requireAdmin`, Zod validation, calls `revalidatePath("/family")` and `revalidatePath("/family/[id]")`).
+  - [app/api/report-scam/route.js](app/api/report-scam/route.js): Calls `revalidatePath("/report-scam")` and `revalidatePath("/admin")` after `VERIFY`/`REJECT`.
+  - [components/navbar.js](components/navbar.js): Added `Campaigns` (`/family`) navigation link and `Admin Moderation` (`/admin`) link in the dropdown menu for signed-in `ADMIN` users.
+- Added [tests/batch4-family-admin.test.js](tests/batch4-family-admin.test.js) covering approved-only visibility, `revalidatePath`, server masking, parallel/intercepting modal + direct routes, lazy loading, and `/admin` authorization.
+
+### Syllabus units
+- **Unit I** (nested layout in `app/family/[id]/layout.js`, routing under `/family` and `/admin`)
+- **Unit II** (ISR with `generateStaticParams`, `export const revalidate = 60`, and on-demand `revalidatePath`)
+- **Unit IV** (server-side role checks on `/admin` and `/api/admin/families`, PostgreSQL queries)
+- **Unit V** (`next/dynamic` lazy loading for `<FamilyGraph>`, dynamic `generateMetadata`)
+- **Unit VI** (parallel `@modal` slot, intercepting route `(.)members/[reportId]`, `default.js`, server-side identifier masking, testing)
+
+### How it works, in simple words
+- **ISR + `revalidatePath`:** Public `/family/[id]` pages are statically cached for fast responses (`revalidate = 60`). Because we pre-approve families before listing them and never read user cookies on `/family/[id]`, Next.js can safely cache them. When an admin approves a family in `/admin`, `PATCH /api/admin/families` calls `revalidatePath` so `/family` and `/family/[id]` refresh immediately.
+- **Parallel & intercepting `@modal` routes:** Inside `app/family/[id]/layout.js`, `{modal}` renders alongside `{children}`. On normal visits, `@modal/default.js` returns `null`. When clicking a reported listing link (`/family/[id]/members/[reportId]`), Next.js matches `@modal/(.)members/[reportId]/page.js` instead of replacing the cluster view behind it. Refreshing or sharing that exact URL falls through to `app/family/[id]/members/[reportId]/page.js`.
+- **Why `next/dynamic(..., { ssr: false })` lives in a Client Component:** Next.js 16 disallows `ssr: false` inside Server Components. Putting `next/dynamic` inside `components/family-graph-loader.js` (`"use client"`) defers the SVG graph bundle while keeping `app/family/[id]/page.js` as a fast Server Component.
+
+### Likely viva questions
+
+**Q1. Why do you still need `default.js` inside `@modal` and `[id]` when using Parallel Routes?**
+During client-side (soft) navigation, Next.js preserves the active state of other parallel slots. On a full page refresh (hard navigation), Next.js cannot recover unmatched slot state from memory, so `@modal/default.js` returning `null` prevents a 404 when no modal is open.
+
+**Q2. Why could `/family/[id]` break ISR if its modal intercepted `/report/[id]` instead of `/family/[id]/members/[reportId]`?**
+In Next.js 16, all parallel slots at the same route segment level share rendering mode—if one slot reads dynamic `cookies()`, sibling slots cannot stay static/ISR. Keeping `/family/[id]` and `@modal/(.)members/[reportId]` strictly `APPROVED`-only and always server-masked allows clean ISR caching without `cookies()`.
+
+**Q3. How do you protect `/admin` against someone bypassing client UI restrictions?**
+Every layer checks the session on the server: `app/admin/page.js` checks `getServerSessionUser()` before fetching any records (redirecting unauthenticated visitors and returning Access Denied for non-admins), while `/api/admin/families` and `/api/report-scam` enforce `verifySameOrigin` and `requireAdmin` on every request.

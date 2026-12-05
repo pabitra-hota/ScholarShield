@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck, LayoutDashboard, AlertTriangle, BookOpen, Search, LogIn, LogOut, ChevronDown, Menu, X, ShieldAlert, } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, AlertTriangle, BookOpen, Search, LogIn, LogOut, ChevronDown, Menu, X, ShieldAlert, Link2, } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { useAuth } from "./auth-context";
 export function Navbar() {
@@ -30,6 +30,7 @@ export function Navbar() {
     const navLinks = [
         { href: "/", label: "Checker", icon: Search },
         { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+        { href: "/family", label: "Campaigns", icon: Link2 },
         { href: "/report-scam", label: "Report Scam", icon: AlertTriangle },
         { href: "/learn", label: "Learn & FAQ", icon: BookOpen },
     ];
@@ -113,6 +114,11 @@ export function Navbar() {
                     <ShieldAlert className="w-4 h-4 text-muted-foreground"/>
                     <span>Report Scam</span>
                   </Link>
+
+                  {user.role === "ADMIN" && (<Link href="/admin" onClick={() => setIsUserMenuOpen(false)} className="flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-primary hover:bg-muted rounded-lg transition-colors">
+                      <ShieldCheck className="w-4 h-4"/>
+                      <span>Admin Moderation</span>
+                    </Link>)}
 
                   <div className="pt-1 border-t border-border">
                     <button type="button" onClick={handleLogout} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
