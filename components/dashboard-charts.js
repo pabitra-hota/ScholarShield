@@ -4,6 +4,7 @@ import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveCo
 export function DashboardCharts({ charts }) {
     const [mounted, setMounted] = useState(false);
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- render after mount to avoid a hydration mismatch
         setMounted(true);
     }, []);
     if (!mounted) {

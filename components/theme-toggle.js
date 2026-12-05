@@ -6,6 +6,7 @@ export function ThemeToggle() {
     const { setTheme, resolvedTheme } = useTheme();
     const [mounted, setMounted] = React.useState(false);
     React.useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- render after mount to avoid a hydration mismatch
         setMounted(true);
     }, []);
     if (!mounted) {

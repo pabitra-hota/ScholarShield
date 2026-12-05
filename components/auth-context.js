@@ -23,6 +23,7 @@ export function AuthProvider({ children }) {
         }
     }, []);
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set only after the fetch resolves
         refresh();
     }, [refresh]);
     const login = async (email, password) => {

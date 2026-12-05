@@ -38,6 +38,7 @@ export function CookieBanner() {
   const [analytics, setAnalytics] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- render after mount to avoid a hydration mismatch
     setMounted(true);
 
     // Check existing consent

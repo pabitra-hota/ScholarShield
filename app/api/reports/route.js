@@ -9,7 +9,6 @@ export async function GET(req) {
         const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "10", 10)));
         const skip = (page - 1) * limit;
         // Filter building
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const where = {};
         const validVerdicts = ["SAFE", "SUSPICIOUS", "HIGH_RISK", "LOWER_RISK", "MODERATE_RISK", "CRITICAL_RISK"];
         if (verdict && validVerdicts.includes(verdict.toUpperCase())) {
