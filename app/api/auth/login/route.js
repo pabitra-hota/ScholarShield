@@ -1,15 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "../../../../lib/prisma";
-import { verifyPassword, createSession, SESSION_COOKIE_NAME, SESSION_DURATION_MS } from "../../../../lib/auth";
-import { checkRateLimit } from "../../../../lib/rate-limit";
+import { verifyPassword, createSession, verifySameOrigin, SESSION_COOKIE_NAME, SESSION_DURATION_MS } from "../../../../lib/auth";
+import { checkRateLimit, getClientIp } from "../../../../lib/rate-limit";
 const loginSchema = z.object({
     email: z.string().trim().email({ message: "Please provide a valid email address." }),
     password: z.string().min(6, { message: "Password must be at least 6 characters." }),
 });
 export async function POST(req) {
     try {
-        const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0] || "127.0.0.1";
+        const originCheck = verifySameOrigin(req);
+        if (!originCheck.ok) {
+            return NextResponse.json({ error: originCheck.error }, { status: originCheck.status });
+        }
+        const clientIp = getClientIp(req);
         // Strict authentication rate limiting: 5 attempts per 60 seconds
         const { allowed } = checkRateLimit(`auth-login-${clientIp}`, 5, 60 * 1000);
         if (!allowed) {

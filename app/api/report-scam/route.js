@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "../../../lib/prisma";
-import { checkRateLimit } from "../../../lib/rate-limit";
-import { requireAdmin } from "../../../lib/auth";
+import { checkRateLimit, getClientIp } from "../../../lib/rate-limit";
+import { requireAdmin, verifySameOrigin } from "../../../lib/auth";
 const reportScamSchema = z.object({
     url: z.string().trim().url({ message: "Please provide a valid URL (starting with http:// or https://)" }),
     orgName: z.string().trim().optional(),
@@ -24,7 +24,7 @@ const adminReviewSchema = z.object({
 });
 export async function POST(req) {
     try {
-        const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0] || "127.0.0.1";
+        const clientIp = getClientIp(req);
         const { allowed } = checkRateLimit(`report-scam-${clientIp}`, 10, 60 * 1000);
         if (!allowed) {
             return NextResponse.json({ error: "Too many community reports submitted. Please wait before submitting again." }, { status: 429 });
@@ -37,12 +37,23 @@ export async function POST(req) {
         const { url, orgName, scamType, description, evidenceNotes, reporterEmail } = result.data;
         const parsed = new URL(url);
         const domain = parsed.hostname.toLowerCase();
-        // Prevent duplicate pending reports from inflating independent report counts
+        // Prevent duplicate reports across VERIFIED, PENDING_REVIEW, and REJECTED
+        const existingVerified = await prisma.communityReport.findFirst({
+            where: { domain, status: "VERIFIED" },
+            select: { id: true },
+        });
+        if (existingVerified) {
+            return NextResponse.json({
+                success: true,
+                id: existingVerified.id,
+                status: "VERIFIED",
+                message: "This domain has already been verified and added to our confirmed scam blacklist.",
+                duplicate: true,
+            });
+        }
         const existingPending = await prisma.communityReport.findFirst({
-            where: {
-                domain,
-                status: "PENDING_REVIEW",
-            },
+            where: { domain, status: "PENDING_REVIEW" },
+            select: { id: true },
         });
         if (existingPending) {
             return NextResponse.json({
@@ -50,6 +61,19 @@ export async function POST(req) {
                 id: existingPending.id,
                 status: "PENDING_REVIEW",
                 message: "A report for this domain is already recorded and pending administrative review.",
+                duplicate: true,
+            });
+        }
+        const existingRejected = await prisma.communityReport.findFirst({
+            where: { domain, status: "REJECTED" },
+            select: { id: true },
+        });
+        if (existingRejected) {
+            return NextResponse.json({
+                success: true,
+                id: existingRejected.id,
+                status: "REJECTED",
+                message: "A report for this domain was previously reviewed and rejected by an administrator.",
                 duplicate: true,
             });
         }
@@ -81,6 +105,10 @@ export async function POST(req) {
 }
 export async function PATCH(req) {
     try {
+        const originCheck = verifySameOrigin(req);
+        if (!originCheck.ok) {
+            return NextResponse.json({ error: originCheck.error }, { status: originCheck.status });
+        }
         // Only a signed-in administrator may verify or reject reports
         const auth = await requireAdmin(req);
         if (auth.error) {

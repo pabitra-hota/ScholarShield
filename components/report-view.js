@@ -56,7 +56,7 @@ function orgVerificationDisplay(meta) {
         return { label: "Mismatch Detected", color: "text-rose-600 dark:text-rose-400" };
     return { label: "Unverified", color: "text-amber-600 dark:text-amber-400" };
 }
-export function ReportView({ report }) {
+export function ReportView({ report, isAdminView = false }) {
     const [expandedAnalyzer, setExpandedAnalyzer] = useState(null);
     const [showRawText, setShowRawText] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
@@ -268,7 +268,7 @@ export function ReportView({ report }) {
         <div className="p-4 rounded-2xl bg-card border border-border shadow-sm space-y-1">
           <span className="text-xs text-muted-foreground">Content Inspected</span>
           <p className="text-sm font-bold text-foreground">
-            {report.metadata?.textLength || report.rawText.length} chars
+            {report.metadata?.textLength ?? report.rawText?.length ?? 0} chars
           </p>
         </div>
 
@@ -461,17 +461,21 @@ export function ReportView({ report }) {
         </p>
       </div>
 
-      {/* Raw Text Inspector */}
+      {/* Raw Text Inspector (administrators only) */}
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-foreground">Scanned Content Snippet</h3>
-          <button type="button" onClick={() => setShowRawText(!showRawText)} className="text-xs font-semibold text-primary hover:underline">
-            {showRawText ? "Collapse text" : "Expand text"}
-          </button>
+          {report.rawText && (<button type="button" onClick={() => setShowRawText(!showRawText)} className="text-xs font-semibold text-primary hover:underline">
+              {showRawText ? "Collapse text" : "Expand text"}
+            </button>)}
         </div>
-        <div className={`font-mono text-xs text-muted-foreground bg-muted p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed ${showRawText ? "max-h-96" : "max-h-24 overflow-hidden"}`}>
-          {report.rawText}
-        </div>
+        {report.rawText ? (<div className={`font-mono text-xs text-muted-foreground bg-muted p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed ${showRawText ? "max-h-96" : "max-h-24 overflow-hidden"}`}>
+            {report.rawText}
+          </div>) : (<p className="text-xs text-muted-foreground bg-muted/50 p-3.5 rounded-xl border border-border/60">
+            {isAdminView
+                ? "No raw text recorded for this scan."
+                : "Raw scraped text is hidden for privacy and visible only to signed-in administrators."}
+          </p>)}
       </div>
     </div>);
 }

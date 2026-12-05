@@ -1,17 +1,24 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { getServerSessionUser } from "@/lib/auth";
+import { maskTextIdentifiers, sanitizeScanReportForViewer } from "@/lib/mask";
 import { ReportView } from "@/components/report-view";
 export async function generateMetadata({ params }) {
     const { id } = await params;
-    const report = await prisma.scanReport.findUnique({
-        where: { id },
-        select: { title: true, verdict: true, domain: true },
-    });
+    const [report, viewer] = await Promise.all([
+        prisma.scanReport.findUnique({
+            where: { id },
+            select: { title: true, verdict: true, domain: true },
+        }),
+        getServerSessionUser(),
+    ]);
     if (!report) {
         return { title: "Report Not Found — ScholarShield" };
     }
+    const isAdmin = viewer?.role === "ADMIN";
+    const safeTitle = isAdmin ? report.title : maskTextIdentifiers(report.title);
     return {
-        title: `${report.title || "Scholarship Scan"} (${report.verdict}) — ScholarShield Report`,
+        title: `${safeTitle || "Scholarship Scan"} (${report.verdict}) — ScholarShield Report`,
         description: `ScholarShield verification result for ${report.domain || "scholarship"}: ${report.verdict}.`,
     };
 }
@@ -28,12 +35,16 @@ function defaultAnalyzerResult(name, maxContribution) {
 }
 export default async function ReportPage({ params }) {
     const { id } = await params;
-    const report = await prisma.scanReport.findUnique({
-        where: { id },
-    });
+    const [report, viewer] = await Promise.all([
+        prisma.scanReport.findUnique({
+            where: { id },
+        }),
+        getServerSessionUser(),
+    ]);
     if (!report) {
         notFound();
     }
+    const isAdmin = viewer?.role === "ADMIN";
     // Parse JSON fields stored in SQLite
     let topReasons = [];
     let analyzerResults = {
@@ -79,7 +90,8 @@ export default async function ReportPage({ params }) {
         metadata,
         createdAt: report.createdAt.toISOString(),
     };
+    const safeReport = sanitizeScanReportForViewer(formattedReport, isAdmin);
     return (<div className="w-full px-4 sm:px-6 lg:px-8 py-10">
-      <ReportView report={formattedReport}/>
+      <ReportView report={safeReport} isAdminView={isAdmin}/>
     </div>);
 }

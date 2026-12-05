@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
-import { deleteSession, SESSION_COOKIE_NAME } from "../../../../lib/auth";
+import { deleteSession, verifySameOrigin, SESSION_COOKIE_NAME } from "../../../../lib/auth";
 export async function POST(req) {
     try {
+        const originCheck = verifySameOrigin(req);
+        if (!originCheck.ok) {
+            return NextResponse.json({ error: originCheck.error }, { status: originCheck.status });
+        }
         const sessionToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
         if (sessionToken) {
             await deleteSession(sessionToken);

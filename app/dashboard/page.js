@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { getServerSessionUser } from "@/lib/auth";
+import { sanitizeReportListItem } from "@/lib/mask";
 import { DashboardCharts } from "@/components/dashboard-charts";
 import { DashboardTable } from "@/components/dashboard-table";
 import { ShieldCheck, ShieldAlert, AlertTriangle, Activity, BarChart3 } from "lucide-react";
@@ -9,14 +11,30 @@ export const metadata = {
 };
 export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
-    // 1. Fetch aggregate statistics
-    const [totalScans, allReports] = await Promise.all([
+    // 1. Fetch aggregate statistics (rawText and metadata are omitted from DB select)
+    const [totalScans, allReports, viewer] = await Promise.all([
         prisma.scanReport.count(),
         prisma.scanReport.findMany({
             orderBy: { createdAt: "desc" },
             take: 100,
+            select: {
+                id: true,
+                url: true,
+                domain: true,
+                title: true,
+                targetOrg: true,
+                riskScore: true,
+                verdict: true,
+                confidence: true,
+                summary: true,
+                topReasons: true,
+                flags: true,
+                createdAt: true,
+            },
         }),
+        getServerSessionUser(),
     ]);
+    const isAdmin = viewer?.role === "ADMIN";
     // Classify each report using the centralized function
     let lowerCount = 0, moderateCount = 0, highCount = 0, criticalCount = 0;
     for (const r of allReports) {
@@ -96,7 +114,7 @@ export default async function DashboardPage() {
         catch {
             topReasons = [];
         }
-        return {
+        return sanitizeReportListItem({
             id: r.id,
             url: r.url,
             domain: r.domain,
@@ -108,7 +126,7 @@ export default async function DashboardPage() {
             summary: r.summary,
             topReasons,
             createdAt: r.createdAt.toISOString(),
-        };
+        }, isAdmin);
     });
     return (<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
       {/* Header */}

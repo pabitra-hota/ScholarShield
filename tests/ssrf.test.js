@@ -1,6 +1,10 @@
-import { describe, it, expect } from "vitest";
+import dns from "dns";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { isPrivateOrReservedIp, validateSafeUrl } from "../lib/scraper";
 describe("SSRF Protection Suite", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
     describe("isPrivateOrReservedIp", () => {
         it("detects IPv4 loopback addresses", () => {
             expect(isPrivateOrReservedIp("127.0.0.1")).toBe(true);
@@ -97,6 +101,7 @@ describe("SSRF Protection Suite", () => {
             expect(metaRes.safe).toBe(false);
         });
         it("accepts valid, safe public URLs", async () => {
+            vi.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
             const res1 = await validateSafeUrl("https://fulbrightprogram.org/apply");
             expect(res1.safe).toBe(true);
             expect(res1.parsedUrl?.hostname).toBe("fulbrightprogram.org");

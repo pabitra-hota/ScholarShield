@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { runScholarshipAnalysis } from "@/lib/engine";
+import { getSessionUser } from "@/lib/auth";
+import { sanitizeAnalysisForViewer } from "@/lib/mask";
 const analyzeSchema = z
     .object({
     url: z.string().trim().optional(),
@@ -15,7 +17,7 @@ const analyzeSchema = z
 export async function POST(req) {
     try {
         // 1. Rate limiting check
-        const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0] || "127.0.0.1";
+        const clientIp = getClientIp(req);
         const { allowed, remaining } = checkRateLimit(`analyze-${clientIp}`, 25, 60 * 1000);
         if (!allowed) {
             return NextResponse.json({ error: "Rate limit exceeded. Please wait a minute before submitting another scan." }, { status: 429, headers: { "Retry-After": "60" } });
@@ -46,10 +48,12 @@ export async function POST(req) {
             text,
             targetOrg,
         });
+        const viewer = await getSessionUser(req);
+        const isAdmin = viewer?.role === "ADMIN";
         return NextResponse.json({
             success: true,
             reportId: execution.reportId,
-            analysis: execution.analysis,
+            analysis: sanitizeAnalysisForViewer(execution.analysis, isAdmin),
             remainingQuota: remaining,
         });
     }

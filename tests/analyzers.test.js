@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import dns from "dns";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { analyzeDomain, calculateLevenshtein } from "../lib/analyzers/domain-analyzer";
 import { analyzePaymentDemands } from "../lib/analyzers/payment-analyzer";
 import { analyzeFakeOrganization } from "../lib/analyzers/fake-org-analyzer";
@@ -191,6 +192,9 @@ describe("Risk Aggregator", () => {
     });
 });
 describe("Scraper SSRF Protection", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
     it("detects private and loopback IPv4/IPv6 addresses", () => {
         expect(isPrivateOrReservedIp("127.0.0.1")).toBe(true);
         expect(isPrivateOrReservedIp("localhost")).toBe(true);
@@ -208,6 +212,7 @@ describe("Scraper SSRF Protection", () => {
         expect(privateIp.safe).toBe(false);
         const ftpScheme = await validateSafeUrl("ftp://scholarship.com/file.pdf");
         expect(ftpScheme.safe).toBe(false);
+        vi.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
         const publicUrl = await validateSafeUrl("https://foreign.fulbrightonline.org");
         expect(publicUrl.safe).toBe(true);
     });

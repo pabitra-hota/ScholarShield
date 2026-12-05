@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
+import { sanitizeReportListItem } from "@/lib/mask";
 export async function GET(req) {
     try {
+        const viewer = await getSessionUser(req);
+        const isAdmin = viewer?.role === "ADMIN";
         const { searchParams } = new URL(req.url);
         const search = searchParams.get("search")?.trim() || "";
         const verdict = searchParams.get("verdict")?.trim() || "";
@@ -63,10 +67,10 @@ export async function GET(req) {
             catch {
                 reasons = [];
             }
-            return {
+            return sanitizeReportListItem({
                 ...r,
                 topReasons: reasons,
-            };
+            }, isAdmin);
         });
         return NextResponse.json({
             reports: formattedReports,

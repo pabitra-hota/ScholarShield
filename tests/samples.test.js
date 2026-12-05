@@ -1,4 +1,8 @@
-import { describe, it, expect } from "vitest";
+import dns from "dns";
+import http from "http";
+import https from "https";
+import { EventEmitter } from "events";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { runScholarshipAnalysis } from "../lib/engine";
 import { analyzeDomain } from "../lib/analyzers/domain-analyzer";
 import { analyzePaymentDemands } from "../lib/analyzers/payment-analyzer";
@@ -9,6 +13,26 @@ import { aggregateRisk } from "../lib/risk";
 import sampleScams from "../lib/data/sample-scams.json";
 import legitScholarships from "../lib/data/legit-scholarships.json";
 describe("ScholarShield Regression & Acceptance Tests", () => {
+    beforeEach(() => {
+        // Mock DNS to a public IP so fail-closed SSRF allows test URLs offline,
+        // and fast-fail outbound HTTP/S requests instead of hitting external servers.
+        vi.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+        const mockTransport = () => {
+            const req = new EventEmitter();
+            req.setTimeout = () => {};
+            req.destroy = () => {};
+            req.end = () => {
+                process.nextTick(() => req.emit("error", new Error("Mocked offline transport")));
+            };
+            return req;
+        };
+        vi.spyOn(http, "request").mockImplementation(mockTransport);
+        vi.spyOn(https, "request").mockImplementation(mockTransport);
+        vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Mocked offline RDAP"));
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
     it("submitting a known scam sample returns High Risk with multiple flags", async () => {
         const scamSample = sampleScams[0];
         const result = await runScholarshipAnalysis({
