@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ShieldCheck, Lock, Mail, Eye, EyeOff, ArrowRight, Loader2, AlertCircle, CheckCircle2, Globe2, Search, KeyRound, } from "lucide-react";
+import { ShieldCheck, Lock, Mail, Eye, EyeOff, ArrowRight, Loader2, AlertCircle, CheckCircle2, Globe2, Search, } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 export default function LoginPage() {
     const router = useRouter();
@@ -40,11 +40,6 @@ export default function LoginPage() {
         finally {
             setIsLoading(false);
         }
-    };
-    const handleFillDemo = (demoEmail, demoPass) => {
-        setEmail(demoEmail);
-        setPassword(demoPass);
-        setErrorMessage(null);
     };
     return (<div className="min-h-[calc(100vh-4.25rem)] flex items-center justify-center py-10 sm:py-14 px-4 sm:px-6 lg:px-8 bg-background">
       <div className="w-full max-w-5xl rounded-xl border border-border bg-card shadow-md overflow-hidden grid grid-cols-1 lg:grid-cols-12">
@@ -145,7 +140,7 @@ export default function LoginPage() {
                   <Mail className="w-4 h-4 text-primary"/>
                   Email Address
                 </label>
-                <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu or admin@scholarshield.org" className="w-full h-11 px-4 rounded-lg border border-border bg-background text-foreground text-[15px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors" required/>
+                <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@university.edu" className="w-full h-11 px-4 rounded-lg border border-border bg-background text-foreground text-[15px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-colors" required/>
               </div>
 
               <div className="space-y-2">
@@ -171,39 +166,6 @@ export default function LoginPage() {
                   </>)}
               </button>
             </form>
-
-            {/* Quick Evaluator Credentials */}
-            <div className="pt-4 border-t border-border space-y-2.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                <KeyRound className="w-3.5 h-3.5 text-primary"/>
-                Evaluator / Testing Accounts
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button type="button" onClick={() => handleFillDemo("admin@scholarshield.org", "ScholarShield2026!")} className="p-3 rounded-lg border border-border bg-muted/40 hover:bg-muted text-left transition-colors space-y-1">
-                  <div className="text-sm font-semibold text-foreground flex items-center justify-between">
-                    <span>Security Lead</span>
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-accent text-accent-foreground font-semibold">
-                      ADMIN
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground font-mono truncate">
-                    admin@scholarshield.org
-                  </div>
-                </button>
-
-                <button type="button" onClick={() => handleFillDemo("auditor@scholarshield.org", "Auditor2026!")} className="p-3 rounded-lg border border-border bg-muted/40 hover:bg-muted text-left transition-colors space-y-1">
-                  <div className="text-sm font-semibold text-foreground flex items-center justify-between">
-                    <span>QA Auditor</span>
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 font-semibold">
-                      AUDITOR
-                    </span>
-                  </div>
-                  <div className="text-xs text-muted-foreground font-mono truncate">
-                    auditor@scholarshield.org
-                  </div>
-                </button>
-              </div>
-            </div>
 
             <div className="text-center pt-1">
               <Link href="/" className="text-sm text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1">

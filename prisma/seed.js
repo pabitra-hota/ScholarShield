@@ -3,8 +3,20 @@ import * as fs from "fs";
 import * as path from "path";
 import { hashPassword } from "../lib/auth";
 const prisma = new PrismaClient();
+// Reads a seed password from the environment. There is no default on purpose.
+function requirePassword(name) {
+    const value = process.env[name];
+    if (!value || value.length < 12) {
+        throw new Error(`Set ${name} in .env (at least 12 characters) before seeding.`);
+    }
+    return value;
+}
 async function main() {
     console.log("🌱 Starting ScholarShield database seed...");
+    // Check the passwords first, so nothing is deleted if one is missing
+    const adminPassword = requirePassword("SEED_ADMIN_PASSWORD");
+    const auditorPassword = requirePassword("SEED_AUDITOR_PASSWORD");
+    const studentPassword = requirePassword("SEED_STUDENT_PASSWORD");
     // 1. Seed Legitimate Scholarships
     const legitPath = path.join(process.cwd(), "lib", "data", "legit-scholarships.json");
     const legitDataRaw = fs.readFileSync(legitPath, "utf-8");
@@ -253,9 +265,9 @@ async function main() {
     console.log("Seeding platform users...");
     await prisma.session.deleteMany({});
     await prisma.user.deleteMany({});
-    const adminPasswordHash = await hashPassword("ScholarShield2026!");
-    const auditorPasswordHash = await hashPassword("Auditor2026!");
-    const studentPasswordHash = await hashPassword("Student2026!");
+    const adminPasswordHash = await hashPassword(adminPassword);
+    const auditorPasswordHash = await hashPassword(auditorPassword);
+    const studentPasswordHash = await hashPassword(studentPassword);
     await prisma.user.create({
         data: {
             email: "admin@scholarshield.org",

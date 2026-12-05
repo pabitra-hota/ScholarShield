@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "../../../lib/prisma";
 import { checkRateLimit } from "../../../lib/rate-limit";
+import { requireAdmin } from "../../../lib/auth";
 const reportScamSchema = z.object({
     url: z.string().trim().url({ message: "Please provide a valid URL (starting with http:// or https://)" }),
     orgName: z.string().trim().optional(),
@@ -21,7 +22,6 @@ const adminReviewSchema = z.object({
     action: z.enum(["VERIFY", "REJECT"]),
     notes: z.string().optional(),
 });
-const ADMIN_SECRET = process.env.ADMIN_SECRET || "scholarshield-admin-2026";
 export async function POST(req) {
     try {
         const clientIp = req.headers.get("x-forwarded-for")?.split(",")[0] || "127.0.0.1";
@@ -81,10 +81,10 @@ export async function POST(req) {
 }
 export async function PATCH(req) {
     try {
-        // Authorized administrative verification check
-        const authHeader = req.headers.get("x-admin-key") || req.nextUrl.searchParams.get("adminKey");
-        if (authHeader !== ADMIN_SECRET) {
-            return NextResponse.json({ error: "Unauthorized. Valid administrator key required for verification actions." }, { status: 401 });
+        // Only a signed-in administrator may verify or reject reports
+        const auth = await requireAdmin(req);
+        if (auth.error) {
+            return NextResponse.json({ error: auth.error }, { status: auth.status });
         }
         const body = await req.json();
         const result = adminReviewSchema.safeParse(body);
@@ -158,12 +158,28 @@ export async function PATCH(req) {
 }
 export async function GET(req) {
     try {
+        const auth = await requireAdmin(req);
+        if (auth.error) {
+            return NextResponse.json({ error: auth.error }, { status: auth.status });
+        }
         const status = req.nextUrl.searchParams.get("status");
         const whereClause = status ? { status } : {};
         const reports = await prisma.communityReport.findMany({
             where: whereClause,
             orderBy: { createdAt: "desc" },
             take: 50,
+            // reporterEmail is deliberately left out
+            select: {
+                id: true,
+                url: true,
+                domain: true,
+                orgName: true,
+                scamType: true,
+                description: true,
+                evidenceNotes: true,
+                status: true,
+                createdAt: true,
+            },
         });
         return NextResponse.json({ reports });
     }

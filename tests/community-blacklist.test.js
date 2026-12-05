@@ -1,10 +1,25 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, beforeAll, afterAll } from "vitest";
 import { prisma } from "../lib/prisma";
+import { createSession, SESSION_COOKIE_NAME } from "../lib/auth";
 import { POST, PATCH } from "../app/api/report-scam/route";
 import { NextRequest } from "next/server";
 describe("Community Blacklist Workflow & Status Transitions", () => {
     const testDomain1 = "audit-test-pending-domain.xyz";
     const testDomain2 = "audit-test-reject-domain.xyz";
+    const adminEmail = "blacklist-test-admin@test.local";
+    let adminCookie;
+    // Administrative actions now need a real ADMIN session
+    beforeAll(async () => {
+        await prisma.user.deleteMany({ where: { email: adminEmail } });
+        const admin = await prisma.user.create({
+            data: { email: adminEmail, passwordHash: "not-used", role: "ADMIN" },
+        });
+        const { token } = await createSession(admin.id);
+        adminCookie = `${SESSION_COOKIE_NAME}=${token}`;
+    });
+    afterAll(async () => {
+        await prisma.user.deleteMany({ where: { email: adminEmail } });
+    });
     beforeEach(async () => {
         // Clean up test domains before each run
         await prisma.communityReport.deleteMany({
@@ -110,7 +125,7 @@ describe("Community Blacklist Workflow & Status Transitions", () => {
         // Authorized Admin PATCH
         const patchReq = new NextRequest("http://localhost:3000/api/report-scam", {
             method: "PATCH",
-            headers: { "x-admin-key": "scholarshield-admin-2026" },
+            headers: { cookie: adminCookie },
             body: JSON.stringify({
                 reportId: report.id,
                 action: "VERIFY",
@@ -149,7 +164,7 @@ describe("Community Blacklist Workflow & Status Transitions", () => {
         // Authorized Admin PATCH with REJECT
         const patchReq = new NextRequest("http://localhost:3000/api/report-scam", {
             method: "PATCH",
-            headers: { "x-admin-key": "scholarshield-admin-2026" },
+            headers: { cookie: adminCookie },
             body: JSON.stringify({
                 reportId: report.id,
                 action: "REJECT",

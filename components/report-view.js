@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { MAX_CONTRIBUTIONS, TOTAL_CAP } from "@/lib/risk";
 import Link from "next/link";
 import { Printer, AlertTriangle, Globe, CreditCard, Building2, FileCheck2, Flame, CheckCircle, XCircle, Info, Calendar, ExternalLink, ChevronDown, ChevronUp, Share2, Flag, ArrowLeft, ShieldQuestion, Eye, } from "lucide-react";
 import { RiskGauge } from "./risk-gauge";
@@ -110,11 +111,11 @@ export function ReportView({ report }) {
                 { title: "Confirm deadline dates", desc: "Double check deadlines on the official awarding website to ensure timely submission.", danger: false },
             ];
     const analyzers = [
-        { id: "domain", title: "Domain & Host Analysis", icon: Globe, maxPts: "25", result: report.analyzerResults?.domain },
-        { id: "payment", title: "Payment Demand Analysis", icon: CreditCard, maxPts: "25", result: report.analyzerResults?.payment },
-        { id: "fakeOrg", title: "Organization Verification", icon: Building2, maxPts: "15", result: report.analyzerResults?.fakeOrg },
-        { id: "content", title: "Content Similarity", icon: FileCheck2, maxPts: "15", result: report.analyzerResults?.content },
-        { id: "language", title: "Language & Credential Risk", icon: Flame, maxPts: "35", result: report.analyzerResults?.language },
+        { id: "domain", title: "Domain & Host Analysis", icon: Globe, maxPts: MAX_CONTRIBUTIONS.domain, result: report.analyzerResults?.domain },
+        { id: "payment", title: "Payment Demand Analysis", icon: CreditCard, maxPts: MAX_CONTRIBUTIONS.payment, result: report.analyzerResults?.payment },
+        { id: "fakeOrg", title: "Organization Verification", icon: Building2, maxPts: MAX_CONTRIBUTIONS.fakeOrg, result: report.analyzerResults?.fakeOrg },
+        { id: "content", title: "Content Similarity", icon: FileCheck2, maxPts: MAX_CONTRIBUTIONS.content, result: report.analyzerResults?.content },
+        { id: "language", title: "Language & Credential Risk", icon: Flame, maxPts: MAX_CONTRIBUTIONS.language, result: report.analyzerResults?.language },
     ];
     const ssl = sslStatusDisplay(report.metadata);
     const orgVerif = orgVerificationDisplay(report.metadata);
@@ -289,7 +290,7 @@ export function ReportView({ report }) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <h2 className="text-lg font-bold text-foreground">Diagnostic Findings</h2>
           <span className="text-[11px] text-muted-foreground bg-muted/60 px-2.5 py-1 rounded-md border border-border/60">
-            Scoring Note: Individual flag points roll into Category Subscore Caps to determine the final score
+            Scoring Note: category caps add up to {TOTAL_CAP}; the final score is limited to 100
           </span>
         </div>
         <div className="flex items-center gap-2 border-b border-border pb-2">
@@ -353,7 +354,7 @@ export function ReportView({ report }) {
             const Icon = item.icon;
             const isExpanded = expandedAnalyzer === item.id;
             const result = item.result;
-            const maxVal = parseInt(item.maxPts, 10);
+            const maxVal = item.maxPts;
             const contribution = Math.min(maxVal, Math.max(0, result?.scoreContribution ?? 0));
             const flags = result?.flags ?? [];
             const evidence = result?.evidence ?? [];

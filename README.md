@@ -8,7 +8,7 @@
 
 ScholarShield is a full-stack, modular web application engineered to protect students and applicants from scholarship advance-fee fraud, brand impersonation, and phishing scams. 
 
-Applicants paste a scholarship website URL and/or its text announcement. ScholarShield runs safe, SSRF-protected data collection, passes the content through **5 modular scam analyzers**, and computes a composite **0–100 Risk Score** categorized into **Safe (0–30)**, **Suspicious (31–65)**, or **High Risk (66–100)** with evidence-backed diagnostic explanations and an actionable safety checklist.
+Applicants paste a scholarship website URL and/or its text announcement. ScholarShield runs safe, SSRF-protected data collection, passes the content through **5 modular scam analyzers**, and computes a composite **0–100 Risk Score** categorized into **Lower Risk (0–24)**, **Moderate Risk (25–49)**, **High Risk (50–74)**, or **Critical Risk (75–100)** with evidence-backed diagnostic explanations and an actionable safety checklist.
 
 ### Core Architecture Flow
 
@@ -97,6 +97,7 @@ createdb scholarshield
 ```bash
 cp .env.example .env
 ```
+Choose a password (12+ characters) for each `SEED_*_PASSWORD` line; the seed stops without them.
 Then replace `YOUR_USER` in `.env` with your PostgreSQL role (on Homebrew, your macOS username):
 ```env
 DATABASE_URL="postgresql://YOUR_USER@localhost:5432/scholarshield"
@@ -122,7 +123,7 @@ npm run seed
 ```bash
 npm test
 ```
-Runs 61 Vitest tests (some need the database to be running) verifying every analyzer, similarity algorithms, Levenshtein distance, SSRF guards, and acceptance criteria.
+Runs 78 Vitest tests (some need the database to be running) verifying every analyzer, similarity algorithms, Levenshtein distance, SSRF guards, and acceptance criteria.
 
 ### 6. Start Development Server
 ```bash
@@ -136,42 +137,43 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 Each analyzer is implemented in an isolated module under `lib/analyzers/` returning `{ score, weight, flags, evidence, details }`.
 
-### 1. Domain Analyzer (`lib/analyzers/domain-analyzer.js`) — Weight: 25%
+### 1. Domain Analyzer (`lib/analyzers/domain-analyzer.js`) — Cap: 25 points
 - **Typosquatting Detection:** Implements standard dynamic programming **Levenshtein Distance** against all 25 verified official domains:
   $$\text{dist}(s_1, s_2) \le 2 \implies \text{Flagged as Typosquatting Look-alike}$$
   *(e.g., detecting `chevening.com` vs `chevening.org`, or `daab.de` vs `daad.de`)*.
 - **Brand Hijacking:** Flags domains embedding protected brands (e.g., `fulbright`, `chevening`, `daad`, `mext`, `erasmus`) when hosted on unofficial root domains (e.g., `fulbright-grants.xyz`).
 - **High-Risk TLD Verification:** Identifies throwaway TLDs statistically associated with disposable phishing campaigns (`.xyz`, `.top`, `.click`, `.loan`, `.work`, `.icu`, `.buzz`, `.cam`, etc.).
-- **Structural Heuristics:** Flags excessive domain hyphenation ($\ge 2$ hyphens) and deep subdomain chains ($\ge 3$ subdomains).
-- **Public RDAP Age Lookup:** Queries free public RDAP (`https://rdap.org/domain/{domain}`) to identify domains created less than 90–180 days ago.
+- **Structural Heuristics:** Flags excessive domain hyphenation (3 or more hyphens, informational) and deep subdomain chains (4 or more labels).
+- **Public RDAP Age Lookup:** Queries free public RDAP (`https://rdap.org/domain/{domain}`) to identify domains registered less than 90 days ago (+10) or less than 180 days ago (+5).
 - **Community Blacklist Integration:** Cross-references submitted URLs against the `KnownBadDomain` table.
 
-### 2. Payment Demand Analyzer (`lib/analyzers/payment-analyzer.js`) — Weight: 25%
+### 2. Payment Demand Analyzer (`lib/analyzers/payment-analyzer.js`) — Cap: 25 points
 *The Golden Rule of Scholarships: "Scholarships give you money; they never ask you for money."*
-- **Application & Handling Fees:** Flags fee solicitation terms (`application fee`, `processing charge`, `registration fee`, `dossier fee`, `evaluation cost`).
-- **Exoneration Context Filter:** Intelligently ignores negative phrases (e.g., *"no application fee"*, *"completely free of charge"*, *"never asks for payment"*), preventing false positives on legitimate listings.
+- **Application & Handling Fees:** Flags fee solicitation terms (`application fee`, `processing charge`, `registration fee`, `dossier fee`, `evaluation fee`).
+- **Direct Demands:** Flags a rupee amount needed to activate an award, a UPI ID in the announcement, and common Hindi-in-English-letters demands (`499 rupaye jama karein`).
+- **Exoneration Context Filter:** Checks one clause at a time and ignores negated phrases (e.g., *"no application fee"*, *"completely free of charge"*, *"never asks for payment"*), preventing false positives on legitimate listings.
 - **Refundable Deposit Scam Trope:** Detects requests for *"refundable security guarantee"*, *"attendance deposit"*, or *"bond"*.
 - **Untraceable Wire Transmitters:** Flags Western Union, MoneyGram, and Ria transfer demands.
 - **Cryptocurrency Demands:** Identifies Bitcoin, USDT, Ethereum, Tron TRC-20, and hex wallet addresses (`0x...`).
 - **Gift Card Demands:** Flags retail vouchers (Amazon, Apple iTunes, Steam, Google Play, Razer Gold).
 - **Off-Platform Chat Routing:** Flags instructions to conduct payment negotiations via WhatsApp or Telegram.
 
-### 3. Fake Organization Analyzer (`lib/analyzers/fake-org-analyzer.js`) — Weight: 15%
+### 3. Fake Organization Analyzer (`lib/analyzers/fake-org-analyzer.js`) — Cap: 15 points
 - **Free Webmail Contact Alert:** Flags official scholarship contacts utilizing commercial free email providers (`@gmail.com`, `@yahoo.com`, `@hotmail.com`, `@outlook.com`, `@proton.me`). Legitimate granting authorities operate on dedicated `.gov`, `.edu`, or institutional domains.
 - **Fabricated Authority Heuristics:** Catches grandiose fictitious bureaus (*"International Scholarship Disbursal Commission"*, *"World Education Grant Office"*, *"Central Youth Allocation Board"*).
 - **Registry Cross-Referencing:** If an applicant claims association with a recognized entity (e.g. *Fulbright Foreign Student Program*), the analyzer checks whether the host domain matches the accredited registry.
 - **Physical Address & Telephone Detection:** Verifies the presence of verifiable street identifiers, postal codes, and headquarters contact details.
 
-### 4. Copied Content Analyzer (`lib/analyzers/copied-content-analyzer.js`) — Weight: 15%
+### 4. Copied Content Analyzer (`lib/analyzers/copied-content-analyzer.js`) — Cap: 15 points
 - **3-Gram Word Shingling:** Tokenizes text into lowercase n-gram tuples after stripping common English stop words.
 - **Jaccard Similarity Index:**
   $$J(A, B) = \frac{|A \cap B|}{|A \cup B|}$$
   Compares the scanned listing's shingle set $A$ against the corpus shingle sets $B$ of the 25 verified legitimate scholarships.
-- **Plagiarism vs. Authenticity Rule:**
-  - If $J(A, B) \ge 0.40$ on the **official domain** $\implies$ **Authentic Text Verified (Score: 0)**.
-  - If $J(A, B) \ge 0.40$ on an **unauthorized domain** $\implies$ **Stolen Copycat / Plagiarism Scam (Score: 85+)**.
+- **Plagiarism vs. Authenticity Rule** (applies when $J(A, B) \ge 0.25$):
+  - On the **official domain**: authentic text confirmed (0 points).
+  - On **another domain**: +8 points (MEDIUM), or +12 points (HIGH) when $J(A, B) > 0.40$.
 
-### 5. Suspicious Language Analyzer (`lib/analyzers/suspicious-language-analyzer.js`) — Weight: 20%
+### 5. Suspicious Language Analyzer (`lib/analyzers/suspicious-language-analyzer.js`) — Cap: 35 points
 - **High-Pressure Artificial Urgency:** Detects countdown manipulation (*"apply within 24 hours"*, *"deadline expires tonight"*, *"only 3 spots left"*).
 - **Unrealistic Guarantees:** Detects *"100% guaranteed approval"*, *"everyone wins"*, *"no GPA required"*, and *"no essay needed"*.
 - **Sensitive PII & Financial Solicitations:** Flags phishing for banking login passwords, ATM PINs, OTP codes, card CVVs, Social Security Numbers (SSN), Aadhaar numbers, and passport scans.
@@ -181,16 +183,31 @@ Each analyzer is implemented in an isolated module under `lib/analyzers/` return
 
 ## 5. Risk Aggregator & Safety Overrides
 
-The **Risk Aggregator (`lib/risk.js`)** combines all 5 analyzer scores using a weighted base formula:
+The **Risk Aggregator (`lib/risk.js`)** limits each analyzer to its cap and **adds** the results. It is not a weighted average.
 
-$$\text{BaseScore} = (S_{\text{Domain}} \times 0.25) + (S_{\text{Payment}} \times 0.25) + (S_{\text{FakeOrg}} \times 0.15) + (S_{\text{Content}} \times 0.15) + (S_{\text{Language}} \times 0.20)$$
+| Analyzer | Cap |
+| :--- | ---: |
+| Domain | 25 |
+| Payment | 25 |
+| Organization | 15 |
+| Content | 15 |
+| Language | 35 |
+| **Sum of caps** | **115** |
 
-### Critical Safety Overrides (Guardrails)
-To guarantee student safety, mathematical weighting alone is insufficient. If a severe fraud marker is detected, ScholarShield enforces strict minimum floors:
-- If a **CRITICAL Payment Flag** exists (direct application fee, crypto wallet, gift card, Western Union) OR a **Brand Impersonation / Blacklist Match** occurs:
-  $$\text{FinalScore} \ge 78 \implies \mathbf{HIGH\_RISK}$$
-- If **Plagiarized Official Content** is detected on an unverified domain:
-  $$\text{FinalScore} \ge 68 \implies \mathbf{HIGH\_RISK}$$
+The caps live in `MAX_CONTRIBUTIONS`. Because they add up to more than 100, the final score is limited to the range 0–100.
+
+### Rules applied after adding
+1. **Trusted official domain:** if the domain is verified as official and there are no suspicious findings, the score is 0.
+2. **Critical finding:** otherwise, if any finding is CRITICAL, the score is at least 80.
+3. **Two or more HIGH findings:** otherwise, the score is at least 65.
+
+### Risk levels
+| Score | Level |
+| :--- | :--- |
+| 0–24 | `LOWER_RISK` |
+| 25–49 | `MODERATE_RISK` |
+| 50–74 | `HIGH_RISK` |
+| 75–100 | `CRITICAL_RISK` |
 
 ---
 
@@ -276,37 +293,23 @@ model LegitScholarship {
 
 ## 8. Viva & Academic Presentation Guide
 
-When presenting ScholarShield for continuous assessment, follow this demonstration script:
+### Step 1: Home page (`/`)
+Show the two inputs (website URL and pasted text) and the five analyzer cards with their caps.
 
-### Step 1: Open Home Page (`/`)
-Point out the dual input options (URL and/or pasted text) and show the **Quick Viva Demonstrator bar** at the top.
+### Step 2: Scan a genuine scholarship
+Paste: *"Chevening is the UK Government's global scholarship programme. The application process is free and there is no application fee."* Click the analyze button. Expect a **Lower Risk** result.
 
-### Step 2: Test a Verified Legitimate Scholarship
-Click **"Legit: Fulbright Program"** or **"Legit: Chevening UK"** and click **Run Scam Verification**.
-- Shows animated 7-stage scanner progress.
-- Redirects to `/report/[id]`.
-- Demonstrates **Risk Score: 5/100 (Safe)**, green radial gauge, official domain verification badge, and 0 fee flags.
+### Step 3: Scan an advance-fee scam
+Paste: *"Guaranteed $15,000 grant! Only 5 spots left. Pay the $75 processing fee by Western Union today."* Expect a **Critical Risk** result. Open the Payment and Language cards to show the matched text.
 
-### Step 3: Test an Advance-Fee Scam
-Click **"Scam: $15k Grant & Wire Fee"** and run verification.
-- Demonstrates **Risk Score: 78/100 (High Risk)**, red radial gauge.
-- Expands the analyzer cards to inspect:
-  - *Domain Analyzer:* Flagged `.xyz` TLD, excessive hyphens, and blacklist entry.
-  - *Payment Demand Analyzer:* Flagged application fee and Western Union wire.
-  - *Suspicious Language Analyzer:* Flagged 100% guarantee and artificial urgency.
-- Shows actionable *"DO NOT pay any fees"* student checklist.
+### Step 4: Dashboard (`/dashboard`)
+Show the charts, then search and filter the scan table.
 
-### Step 4: Test a Brand Impersonation Scam
-Click **"Scam: Fulbright WhatsApp Lure"**.
-- Highlights the **Copied Content Analyzer** detecting 100% 3-gram text match from Fulbright on an unauthorized domain (`fulbright-grants.xyz`), triggering the plagiarism impersonation alarm.
+### Step 5: Community reporting (`/report-scam`) and Learn (`/learn`)
+Submit a suspicious URL. It is stored as `PENDING_REVIEW` and is **not** blacklisted until an administrator verifies it.
 
-### Step 5: Explore the Dashboard (`/dashboard`)
-- Point out the real-time **Recharts Donut Chart** (Risk Distribution), **Bar Chart** (Fraud Categories), and **Timeline Area Chart**.
-- Search and filter past scans in the interactive table.
-
-### Step 6: Community Reporting (`/report-scam`) & Learn Portal (`/learn`)
-- Submit a new scam URL and show how it automatically populates the `KnownBadDomain` blacklist.
-- Show the 7 Red Flags guide and the searchable 25+ verified scholarship directory.
+### Accounts
+`npm run seed` creates `admin@scholarshield.org`, `auditor@scholarshield.org` and `student@scholarshield.org`. Their passwords are the `SEED_*_PASSWORD` values in your `.env`.
 
 ---
 

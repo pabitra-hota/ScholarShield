@@ -2,7 +2,7 @@
 ## Comprehensive Technical Project Report
 
 **Author / Engineering Team:** ScholarShield Core Development Group  
-**Target Platform:** Next.js 15 (App Router), Node.js, Prisma ORM, SQLite, Tailwind CSS, Vitest  
+**Target Platform:** Next.js 16 (App Router), Node.js, Prisma ORM, PostgreSQL, Tailwind CSS, Vitest  
 **Document Version:** 2.4.0 (Post-Audit Production Release)  
 **Classification:** Academic Technical Report / Final Project Documentation  
 
@@ -55,7 +55,7 @@
 
 Academic scholarships provide vital financial pathways for millions of students worldwide. However, the open nature of the web has made scholarship seekers primary targets for sophisticated cyber fraud, including brand impersonation, advance-fee schemes, typosquatting, and identity document harvesting. Existing cybersecurity solutions (such as generic browser phishing filters and endpoint antivirus) are ill-equipped to detect education-specific social engineering where malicious sites exhibit valid TLS certificates and lack traditional malware payloads.
 
-This report presents **ScholarShield**, an autonomous, multi-vector academic fraud defense platform built on Next.js 15, Node.js, and Prisma ORM. ScholarShield introduces an explainable, deterministic multi-engine analysis pipeline that evaluates scholarship opportunities across five distinct forensic vectors: domain authenticity, monetary payment demands, organizational accreditation, policy/text plagiarism, and psychological manipulation cues. 
+This report presents **ScholarShield**, an autonomous, multi-vector academic fraud defense platform built on Next.js 16, Node.js, and Prisma ORM. ScholarShield introduces an explainable, deterministic multi-engine analysis pipeline that evaluates scholarship opportunities across five distinct forensic vectors: domain authenticity, monetary payment demands, organizational accreditation, policy/text plagiarism, and psychological manipulation cues. 
 
 The platform features mathematical risk aggregation with bounded category contributions, strict severity floor overrides, and certified trust ceilings to eliminate both false positives on genuine endowments and false negatives on deceptive clones. In addition, ScholarShield integrates an administrative human-in-the-loop governance model for community-reported domain blacklists, server-side SSRF mitigation, scrypt-based session security, and a granular, privacy-compliant cookie consent engine. Empirical validation against 59 automated regression and acceptance tests demonstrates 100% precision in distinguishing official scholarship sources from sophisticated fraud campaigns.
 
@@ -124,15 +124,15 @@ Table 2.1 outlines the classification framework codified into ScholarShield's de
 
 ## Chapter 3: System Architecture & Technical Stack
 
-ScholarShield is architected as an enterprise-grade full-stack web application utilizing the Next.js 15 App Router, React Server Components, and Tailwind CSS, backed by an embedded SQLite database managed via Prisma ORM.
+ScholarShield is architected as an enterprise-grade full-stack web application utilizing the Next.js 16 App Router, React Server Components, and Tailwind CSS, backed by a PostgreSQL database managed via Prisma ORM.
 
 ```mermaid
 flowchart TD
     User([User / Browser Client]) -->|HTTPS / Next.js Client| WebApp[ScholarShield SaaS Frontend]
-    WebApp -->|Client Actions| API[Next.js 15 App Router API Layer]
+    WebApp -->|Client Actions| API[Next.js 16 App Router API Layer]
     
     subgraph "Ingestion & Security Layer"
-        API --> SSRF[SSRF Firewall & IP Validator lib/ssrf.js]
+        API --> SSRF[SSRF Firewall & IP Validator lib/scraper.js]
         API --> Auth[Scrypt Auth & Session Manager lib/auth.js]
         API --> CookieMgr[Cookie Consent Controller]
     end
@@ -153,33 +153,33 @@ flowchart TD
     end
     
     subgraph "Persistence Layer (Prisma ORM)"
-        RiskAgg --> DB[(SQLite Database prisma/dev.db)]
+        RiskAgg --> DB[(PostgreSQL Database)]
         Auth --> DB
     end
 ```
 
 ### 3.1 High-Level Architecture
 The system decouples data ingestion, forensic processing, and visualization:
-1. **Client Tier:** React 19 Client & Server Components providing an interactive dashboard, live scanner interface, dynamic report rendering, and administrative review consoles.
+1. **Client Tier:** React 19 Client & Server Components providing an interactive dashboard, live scanner interface, dynamic report rendering, and and a login screen.
 2. **API & Security Tier:** RESTful route handlers enforcing request validation, anti-SSRF IP filtering, rate limiting, and scrypt session token validation.
 3. **Forensic Analysis Pipeline:** Five specialized modular analyzers executing concurrently in Node.js, channeling discrete diagnostic findings into the risk aggregator.
-4. **Database Tier:** Prisma Client connecting to SQLite (`prisma/dev.db`), supporting rapid zero-configuration development and deterministic local persistence.
+4. **Database Tier:** Prisma Client connecting to PostgreSQL, using the same database engine locally and in the cloud.
 
 ### 3.2 Frontend Layer (App Router & SaaS UI)
 The user interface adheres to a semi-corporate cybersecurity SaaS design:
 - **Palette:** Slate backgrounds (`bg-slate-50`, `dark:bg-slate-950`), navy primary cards (`border-slate-200`, `dark:border-slate-800`), and subtle accent highlights.
-- **Typography & Layout:** Structured grid containers (`max-w-7xl mx-auto`), clean sans-serif typography, and semantic visual tags (`LOWER_RISK` in emerald, `SUSPICIOUS` in amber, `HIGH_RISK` in rose, `CRITICAL_RISK` in crimson).
-- **Responsive Navigation:** Fixed header with quick links, real-time threat feed counters, dark-mode toggle, and authenticated admin pill indicators.
+- **Typography & Layout:** Structured grid containers (`max-w-7xl mx-auto`), clean sans-serif typography, and semantic visual tags (`LOWER_RISK` in emerald, `MODERATE_RISK` in amber, `HIGH_RISK` in rose, `CRITICAL_RISK` in crimson).
+- **Responsive Navigation:** Fixed header with quick links, dark-mode toggle, and a signed-in user menu.
 
 ### 3.3 Backend API & Ingestion Pipeline
 Key API endpoints include:
 - `POST /api/analyze`: Accepts `{ url, text, targetOrg }`, triggers the multi-engine pipeline, persists the resulting `ScanReport`, and returns full diagnostic findings.
-- `GET /api/reports`: Queries historical scan records with pagination, domain filtering, and risk score thresholds.
+- `GET /api/reports`: Queries historical scan records with pagination, text search, and a risk level filter.
 - `POST /api/report-scam`: Ingests community fraud submissions into the `CommunityReport` table with default `PENDING_REVIEW` status.
 - `POST /api/auth/login` & `GET /api/auth/me`: Handles administrative credential verification and session introspection.
 
 ### 3.4 Data Persistence & ORM Layer
-Prisma ORM provides type-safe schema declarations and automatic migration pipelines. SQLite was chosen for zero-dependency execution, ACID compliance, and instant portability across development and evaluation environments.
+Prisma ORM provides type-safe schema declarations and automatic migration pipelines. PostgreSQL was chosen because serverless hosting has no persistent writable disk for a database file.
 
 ### 3.5 Network Security & Anti-SSRF Defense (`lib/ssrf.js`)
 When a user submits a URL for live inspection, the backend server must fetch external content without exposing itself to Server-Side Request Forgery (SSRF). The `lib/ssrf.js` module resolves hostnames via DNS before dispatching HTTP requests, blocking all private, loopback, and link-local IP ranges:
@@ -211,7 +211,7 @@ flowchart LR
     Aggregator -->|Invariant 1: Official Domain Verified| ForceZero[Score = 0: LOWER RISK]
     Aggregator -->|Invariant 2: Critical Indicator Present| ForceCrit[Score ≥ 80: CRITICAL RISK]
     Aggregator -->|Invariant 3: Multi-High Indicators| ForceHigh[Score ≥ 65: HIGH RISK]
-    Aggregator -->|Normal Weighted Sum| ScaledScore[Final Score: 0 - 100]
+    Aggregator -->|Sum of capped contributions| ScaledScore[Final Score: 0 - 100]
 ```
 
 ### 4.1 Mathematical Formulation of Risk Scoring
@@ -247,7 +247,7 @@ Standard weighted averages fail in edge cases where a critical red flag (e.g., d
 
 ### 4.3 Domain & Network Analyzer (`lib/analyzers/domain-analyzer.js`)
 - **TLD Analysis:** Flags uncommon, high-abuse top-level domains (`.top`, `.work`, `.click`, `.buzz`, `.xyz`, `.loan`).
-- **Domain Age Forensics:** Cross-references RDAP / WHOIS data. Domains registered within the last 30 days receive $+20$ risk points; domains under 90 days receive $+10$ points. Missing RDAP data is classified as `INCONCLUSIVE` without penalizing the site.
+- **Domain Age Forensics:** Cross-references RDAP / WHOIS data. Domains under 90 days old receive $+10$ points; domains under 180 days old receive $+5$ points. Missing RDAP data is classified as `INCONCLUSIVE` without penalizing the site.
 - **Brand Hijacking & Hyphen Normalization:** Strips hyphens and periods to prevent bypasses like `tata-trusts.org` or `scholarships-gov.in`. Compares normalized hostnames against accredited sponsors.
 - **Blacklist Lookup:** Performs exact and subdomain lookups against confirmed entries in the `KnownBadDomain` database table.
 
@@ -255,7 +255,7 @@ Standard weighted averages fail in edge cases where a critical red flag (e.g., d
 Legitimate scholarships *award* money; they never demand fees from applicants. The payment engine inspects input text using comprehensive regex patterns covering:
 - **Application & Processing Fees:** `application fee`, `processing charge`, `registration deposit`, `document clearance charge`.
 - **Advance-Fee & Overpayment Scams:** Captures advanced fraud scenarios such as `2% GST clearance deposit`, `excess funds refund`, `wire the difference`, and `lottery disbursement fee`.
-- **Untraceable Payment Channels:** Flags requests for UPI IDs, VPA addresses (`@okhdfcbank`, `@paytm`), QR code scans, Western Union, MoneyGram, and cryptocurrencies (Bitcoin, USDT, Ethereum).
+- **Untraceable Payment Channels:** Flags UPI IDs written after a `UPI:` label, UPI QR payment demands, Western Union, MoneyGram, and cryptocurrencies (Bitcoin, USDT, Ethereum).
 
 ### 4.5 Organization & Brand Impersonation Analyzer (`lib/analyzers/fake-org-analyzer.js`)
 Maintains an authoritative registry (`ACCREDITED_ORGS`) mapping world-renowned scholarship bodies to their canonical root domains:
@@ -269,10 +269,10 @@ Maintains an authoritative registry (`ACCREDITED_ORGS`) mapping world-renowned s
 - **Reliance Foundation:** `reliancefoundation.org`
 - **UGC / AICTE:** `ugc.gov.in`, `aicte-india.org`
 
-If a listing explicitly claims affiliation with one of these bodies while hosted on an unverified domain, the analyzer emits a `CRITICAL` severity flag (`ACCREDITED_ORG_DOMAIN_MISMATCH`), triggering Rule B.
+If a listing explicitly claims affiliation with one of these bodies while hosted on an unverified domain, the analyzer emits `BRAND_DOMAIN_IMPERSONATION` (CRITICAL, triggers Rule B) when the domain imitates the brand, or `ORG_DOMAIN_MISMATCH` (HIGH) otherwise.
 
 ### 4.6 Content Plagiarism & Copied Policy Analyzer (`lib/analyzers/copied-content-analyzer.js`)
-Scammers frequently copy-paste standard eligibility criteria, privacy notices, and disclaimers from genuine scholarship portals to simulate legal legitimacy. The content analyzer breaks incoming text into 5-word shingles and computes token overlap against a curated index of official terms. If high similarity is detected alongside unverified domain credentials, it flags `COPIED_POLICY_TEMPLATES`.
+Scammers frequently copy descriptions of genuine scholarships. The content analyzer breaks incoming text into 3-word shingles and computes Jaccard similarity against 25 verified scholarship descriptions. At 0.25 or more on a different domain it raises `HIGH_CONTENT_SIMILARITY` (+8 points, or +12 above 0.40). On the official domain it records a trust signal instead.
 
 ### 4.7 Suspicious Language & Urgency Analyzer (`lib/analyzers/suspicious-language-analyzer.js`)
 Evaluates linguistic tactics typical of social engineering:
@@ -283,7 +283,7 @@ Evaluates linguistic tactics typical of social engineering:
 ### 4.8 Composite Risk Aggregation (`lib/risk.js`)
 Aggregates all findings, sorts flags by severity (`CRITICAL` > `HIGH` > `MEDIUM` > `LOW` > `INFO`), selects the top 3 diagnostic findings for user display, extracts verified metadata (contact emails, SSL status, domain age), and assigns the final qualitative verdict:
 - **`0 - 24`**: `LOWER_RISK`
-- **`25 - 49`**: `SUSPICIOUS`
+- **`25 - 49`**: `MODERATE_RISK`
 - **`50 - 74`**: `HIGH_RISK`
 - **`75 - 100`**: `CRITICAL_RISK`
 
@@ -292,7 +292,7 @@ Aggregates all findings, sorts flags by severity (`CRITICAL` > `HIGH` > `MEDIUM`
 ## Chapter 5: Database Schema & Entity Modeling
 
 ### 5.1 Entity-Relationship Specification
-The SQLite database schema is defined in `prisma/schema.prisma` and consists of six core models:
+The PostgreSQL database schema is defined in `prisma/schema.prisma` and consists of six core models:
 
 ```mermaid
 erDiagram
@@ -379,7 +379,7 @@ ScholarShield enforces a strict administrative verification lifecycle:
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING_REVIEW: User submits scam URL via /report-scam
-    PENDING_REVIEW --> VERIFIED: Admin confirms fraud in /dashboard
+    PENDING_REVIEW --> VERIFIED: Admin confirms via PATCH /api/report-scam
     PENDING_REVIEW --> REJECTED: Admin rejects false report
     
     state VERIFIED {
@@ -394,7 +394,7 @@ stateDiagram-v2
 1. **Submission:** When a student reports a domain via `/report-scam`, the record is saved to `CommunityReport` with `status: "PENDING_REVIEW"`.
 2. **Quarantine:** The domain is **not** added to `KnownBadDomain` and does not affect public scanner scores.
 3. **De-duplication:** Duplicate reports for the same domain increment tracking metadata without creating phantom blacklist entries.
-4. **Administrative Triage:** Security officers inspect the evidence notes in the administrator console. Upon manual confirmation, the status transitions to `VERIFIED`, and the domain is formally upserted into `KnownBadDomain`.
+4. **Administrative Triage:** A signed-in administrator reviews the report through `/api/report-scam` (there is no admin screen yet). Upon manual confirmation, the status transitions to `VERIFIED`, and the domain is formally upserted into `KnownBadDomain`.
 
 ---
 
@@ -427,9 +427,10 @@ To ensure global privacy compliance (GDPR/ePrivacy), ScholarShield incorporates 
 ## Chapter 7: Quality Assurance, Verification & Empirical Case Studies
 
 ### 7.1 Test Suite & Methodology
-ScholarShield's reliability is guaranteed by a comprehensive test suite executed via Vitest, encompassing 59 unit, integration, and regression test cases across 5 test suites:
+ScholarShield's reliability is guaranteed by a comprehensive test suite executed via Vitest, encompassing 78 unit, integration, and regression test cases across 6 test suites:
 - `tests/analyzers.test.js` (24 tests): Unit testing individual analyzer rules, boundary conditions, and cap adherence.
-- `tests/samples.test.js` (16 tests): Acceptance testing against known scam and legitimate scholarship datasets.
+- `tests/phase1.test.js` (17 tests): Admin access control, search filtering, and clause-level payment detection.
+- `tests/samples.test.js` (18 tests): Acceptance testing against known scam and legitimate scholarship datasets.
 - `tests/ssrf.test.js` (11 tests): Verifying IP filter boundaries against all private and loopback CIDR blocks.
 - `tests/community-blacklist.test.js` (5 tests): Auditing status transitions (`PENDING_REVIEW` $\to$ `VERIFIED`).
 - `tests/auth.test.js` (3 tests): Validating scrypt password hashing and session validity.
@@ -439,11 +440,12 @@ ScholarShield's reliability is guaranteed by a comprehensive test suite executed
 ✓ tests/community-blacklist.test.js (5 tests)
 ✓ tests/auth.test.js (3 tests)
 ✓ tests/analyzers.test.js (24 tests)
-✓ tests/samples.test.js (16 tests)
+✓ tests/phase1.test.js (17 tests)
+✓ tests/samples.test.js (18 tests)
 
-Test Files  5 passed (5)
-Tests       59 passed (59)
-Build       Next.js 15.1.6 — 13/13 routes compiled successfully
+Test Files  6 passed (6)
+Tests       78 passed (78)
+Build       Next.js 16.4.6 — build succeeded
 ```
 
 ### 7.2 Resolution of Scoring Vulnerabilities & False Negatives
@@ -507,7 +509,7 @@ The platform's architectural innovations, specifically its mathematical risk sco
 
 ## References & Appendices
 
-1. **Next.js 15 Documentation:** Vercel Inc., *App Router Architecture and Server Components*, 2025.
+1. **Next.js 16 Documentation:** Vercel Inc., *App Router Architecture and Server Components*, 2025.
 2. **Prisma ORM Reference Manual:** Prisma Data Inc., *Database Modeling and Migrations*, 2025.
 3. **OWASP Top Ten Web Application Security Risks:** Open Web Application Security Project, *A10: Server-Side Request Forgery (SSRF)*, 2023.
 4. **Federal Trade Commission (FTC):** *Scholarship and Financial Aid Scams Guidance Report*, Consumer Advice Bureau, 2024.

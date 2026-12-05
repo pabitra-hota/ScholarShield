@@ -1,36 +1,37 @@
 import Link from "next/link";
 import { ShieldCheck, Globe2, CreditCard, Building2, FileCheck2, AlertTriangle, ArrowRight, HelpCircle, Lock, CheckCircle2, Search, } from "lucide-react";
 import { ScholarshipChecker } from "@/components/scholarship-checker";
+import { MAX_CONTRIBUTIONS, TOTAL_CAP } from "@/lib/risk";
 const ANALYZERS = [
     {
         name: "Domain Provenance",
         icon: Globe2,
         description: "Checks typosquatting (Levenshtein distance), high-risk TLDs, brand spoofing, and RDAP registration age.",
-        weight: "Max: 25 pts",
+        weight: `Max: ${MAX_CONTRIBUTIONS.domain} pts`,
     },
     {
         name: "Payment Demands",
         icon: CreditCard,
         description: "Identifies upfront application fees, refundable deposits, wire transfers, crypto wallets, and gift cards.",
-        weight: "Max: 25 pts",
+        weight: `Max: ${MAX_CONTRIBUTIONS.payment} pts`,
     },
     {
         name: "Organization Verification",
         icon: Building2,
         description: "Flags unverified free webmail contacts and cross-references 25+ accredited global scholarship bodies.",
-        weight: "Max: 15 pts",
+        weight: `Max: ${MAX_CONTRIBUTIONS.fakeOrg} pts`,
     },
     {
         name: "Content Plagiarism",
         icon: FileCheck2,
         description: "Uses 3-gram shingling and Jaccard similarity to spot legitimate scholarship copy cloned onto deceptive domains.",
-        weight: "Max: 15 pts",
+        weight: `Max: ${MAX_CONTRIBUTIONS.content} pts`,
     },
     {
         name: "Suspicious Language",
         icon: AlertTriangle,
         description: "Uncovers artificial countdown urgency, guaranteed-award claims, and sensitive credential phishing.",
-        weight: "Max: 10 pts",
+        weight: `Max: ${MAX_CONTRIBUTIONS.language} pts`,
     },
 ];
 export default function HomePage() {
@@ -186,6 +187,9 @@ export default function HomePage() {
                 </div>);
         })}
           </div>
+          <p className="mt-4 text-xs text-muted-foreground">
+            The caps add up to {TOTAL_CAP} points. The final risk score is limited to 100.
+          </p>
         </div>
       </section>
 
