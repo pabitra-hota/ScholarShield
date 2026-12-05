@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 export default async function ReportScamPage() {
     const [reports, badDomainsCount] = await Promise.all([
         prisma.communityReport.findMany({
-            where: { status: "VERIFIED" },
             orderBy: { createdAt: "desc" },
             take: 15,
             select: {
@@ -59,7 +58,7 @@ export default async function ReportScamPage() {
               </span>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Every domain reported is placed in PENDING_REVIEW until verified by administrators before being added to our active detection blacklist.
+              Every domain reported is recorded with status PENDING_REVIEW while under verification before being added to our active detection blacklist.
             </p>
           </div>
 
@@ -98,9 +97,13 @@ export default async function ReportScamPage() {
                 day: "numeric",
             })}
                       </span>
-                      <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
-                        <CheckCircle2 className="w-3 h-3"/> Verified &amp; Blacklisted
-                      </span>
+                      {report.status === "VERIFIED" ? (<span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                          <CheckCircle2 className="w-3 h-3"/> Blacklisted
+                        </span>) : report.status === "REJECTED" ? (<span className="flex items-center gap-1 text-muted-foreground font-semibold">
+                          Rejected
+                        </span>) : (<span className="flex items-center gap-1 text-amber-500 font-semibold">
+                          Pending Review
+                        </span>)}
                     </div>
                   </div>))) : (<p className="text-xs text-muted-foreground">No community reports yet.</p>)}
             </div>

@@ -26,24 +26,26 @@ export function AuthProvider({ children }) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set only after the fetch resolves
         refresh();
     }, [refresh]);
-    const login = async (email, password) => {
+    const authenticate = async (endpoint, payload, fallbackError) => {
         try {
-            const res = await fetch("/api/auth/login", {
+            const res = await fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email, password }),
+                body: JSON.stringify(payload),
             });
             const data = await res.json();
             if (!res.ok) {
-                return { success: false, error: data.error || "Login failed" };
+                return { success: false, error: data.error || fallbackError };
             }
             setUser(data.user);
             return { success: true };
         }
         catch {
-            return { success: false, error: "Network error occurred during login." };
+            return { success: false, error: "Network error occurred during authentication." };
         }
     };
+    const login = (email, password) => authenticate("/api/auth/login", { email, password }, "Login failed");
+    const register = (name, email, password) => authenticate("/api/auth/register", { name, email, password }, "Sign up failed");
     const logout = async () => {
         try {
             await fetch("/api/auth/logout", { method: "POST" });
@@ -57,6 +59,7 @@ export function AuthProvider({ children }) {
             isAuthenticated: !!user,
             isLoading,
             login,
+            register,
             logout,
             refresh,
         }}>

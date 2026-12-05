@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldCheck, LayoutDashboard, AlertTriangle, BookOpen, Search, LogIn, LogOut, ChevronDown, Menu, X, ShieldAlert, Link2, } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, AlertTriangle, BookOpen, Search, LogIn, UserPlus, LogOut, ChevronDown, Menu, X, ShieldAlert, GitFork, } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { useAuth } from "./auth-context";
 export function Navbar() {
@@ -30,7 +30,7 @@ export function Navbar() {
     const navLinks = [
         { href: "/", label: "Checker", icon: Search },
         { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-        { href: "/family", label: "Campaigns", icon: Link2 },
+        { href: "/family", label: "Scam DNA", icon: GitFork },
         { href: "/report-scam", label: "Report Scam", icon: AlertTriangle },
         { href: "/learn", label: "Learn & FAQ", icon: BookOpen },
     ];
@@ -115,11 +115,6 @@ export function Navbar() {
                     <span>Report Scam</span>
                   </Link>
 
-                  {user.role === "ADMIN" && (<Link href="/admin" onClick={() => setIsUserMenuOpen(false)} className="flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-primary hover:bg-muted rounded-lg transition-colors">
-                      <ShieldCheck className="w-4 h-4"/>
-                      <span>Admin Moderation</span>
-                    </Link>)}
-
                   <div className="pt-1 border-t border-border">
                     <button type="button" onClick={handleLogout} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-semibold text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors">
                       <LogOut className="w-4 h-4"/>
@@ -128,11 +123,17 @@ export function Navbar() {
                   </div>
                 </div>)}
             </div>) : (
-        /* Unauthenticated: Sign In Button */
-        <Link href="/login" className="inline-flex items-center gap-2 h-9 px-4 rounded-lg text-sm font-semibold bg-primary text-white hover:bg-primary/90 shadow-sm transition-colors">
-              <LogIn className="w-4 h-4"/>
-              <span>Sign In</span>
-            </Link>)}
+        /* Unauthenticated: Log In & Sign Up Buttons */
+        <div className="flex items-center gap-2">
+              <Link href="/login" className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-sm font-semibold border border-border bg-background text-foreground hover:bg-muted transition-colors whitespace-nowrap">
+                <LogIn className="w-4 h-4"/>
+                <span>Log In</span>
+              </Link>
+              <Link href="/login?mode=signup" className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-sm font-semibold bg-primary text-white hover:bg-primary/90 shadow-sm transition-colors whitespace-nowrap">
+                <UserPlus className="w-4 h-4"/>
+                <span>Sign Up</span>
+              </Link>
+            </div>)}
 
           {/* Mobile Menu Toggle Button */}
           <button type="button" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="lg:hidden p-2 rounded-xl border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" aria-label="Toggle mobile menu">
@@ -171,10 +172,16 @@ export function Navbar() {
                   <LogOut className="w-3.5 h-3.5"/>
                   <span>Sign Out</span>
                 </button>
-              </div>) : (<Link href="/login" onClick={() => setIsMobileMenuOpen(false)} className="w-full py-2.5 rounded-xl bg-primary text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm">
-                <LogIn className="w-4 h-4"/>
-                <span>Sign In to ScholarShield</span>
-              </Link>)}
+              </div>) : (<div className="grid grid-cols-2 gap-2">
+                <Link href="/login" onClick={() => setIsMobileMenuOpen(false)} className="w-full py-2.5 rounded-xl border border-border bg-background text-foreground text-xs font-bold flex items-center justify-center gap-1.5">
+                  <LogIn className="w-4 h-4"/>
+                  <span>Log In</span>
+                </Link>
+                <Link href="/login?mode=signup" onClick={() => setIsMobileMenuOpen(false)} className="w-full py-2.5 rounded-xl bg-primary text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                  <UserPlus className="w-4 h-4"/>
+                  <span>Sign Up</span>
+                </Link>
+              </div>)}
           </div>
         </div>)}
     </header>);

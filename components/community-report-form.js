@@ -67,7 +67,7 @@ export function CommunityReportForm() {
           <div className="space-y-1">
             <h3 className="text-xl font-bold text-foreground">Scam Report Submitted</h3>
             <p className="text-sm text-muted-foreground max-w-md mx-auto">
-              Thank you for protecting fellow students. Your report has been submitted with status <span className="font-semibold text-amber-500">PENDING_REVIEW</span>. An authorized administrator will verify the evidence before adding the domain to the confirmed blacklist.
+              Thank you for protecting fellow students. Your report has been submitted with status <span className="font-semibold text-amber-500">PENDING_REVIEW</span> and will be reviewed before being added to the confirmed blacklist.
             </p>
           </div>
           <button type="button" onClick={() => setIsSuccess(false)} className="px-5 py-2.5 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary/90 transition-colors">
@@ -80,7 +80,7 @@ export function CommunityReportForm() {
               File a Suspicious Scholarship Alert
             </h2>
             <p className="text-xs text-muted-foreground">
-              Submitted reports enter PENDING_REVIEW and are verified by administrators before being confirmed to the active blacklist.
+              Submitted reports enter PENDING_REVIEW for verification before being confirmed on the active blacklist.
             </p>
           </div>
 

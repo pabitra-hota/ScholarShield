@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { MAX_CONTRIBUTIONS, TOTAL_CAP } from "@/lib/risk";
 import Link from "next/link";
-import { Printer, AlertTriangle, Globe, CreditCard, Building2, FileCheck2, Flame, CheckCircle, XCircle, Info, Calendar, ExternalLink, ChevronDown, ChevronUp, Share2, Flag, ArrowLeft, ShieldQuestion, Eye, Link2, } from "lucide-react";
+import { Printer, AlertTriangle, Globe, CreditCard, Building2, FileCheck2, Flame, CheckCircle, XCircle, Info, Calendar, ExternalLink, ChevronDown, ChevronUp, Share2, Flag, ArrowLeft, ShieldQuestion, Eye, GitFork, ArrowRight, } from "lucide-react";
 import { RiskGauge } from "./risk-gauge";
 import { classifyRiskLevel, riskLevelLabel, REPORT_DISCLAIMER } from "@/lib/types";
 /** Determine analysis mode label */
@@ -56,7 +56,7 @@ function orgVerificationDisplay(meta) {
         return { label: "Mismatch Detected", color: "text-rose-600 dark:text-rose-400" };
     return { label: "Unverified", color: "text-amber-600 dark:text-amber-400" };
 }
-export function ReportView({ report, dnaData = null, isAdminView = false }) {
+export function ReportView({ report }) {
     const [expandedAnalyzer, setExpandedAnalyzer] = useState(null);
     const [showRawText, setShowRawText] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
@@ -117,19 +117,6 @@ export function ReportView({ report, dnaData = null, isAdminView = false }) {
         { id: "content", title: "Content Similarity", icon: FileCheck2, maxPts: MAX_CONTRIBUTIONS.content, result: report.analyzerResults?.content },
         { id: "language", title: "Language & Credential Risk", icon: Flame, maxPts: MAX_CONTRIBUTIONS.language, result: report.analyzerResults?.language },
     ];
-    const categorySum = analyzers.reduce((sum, item) => {
-        const contribution = Math.min(item.maxPts, Math.max(0, item.result?.scoreContribution ?? 0));
-        return sum + contribution;
-    }, 0);
-    const metaOverride = report.metadata?.scoreOverride;
-    const criticalCount = suspiciousFlags.filter((f) => f.severity === "CRITICAL").length;
-    const highCount = suspiciousFlags.filter((f) => f.severity === "HIGH").length;
-    const appliedFloor = metaOverride?.floor
-        || (criticalCount > 0 && categorySum < 80 && report.riskScore >= 80
-            ? 80
-            : highCount >= 2 && categorySum < 65 && report.riskScore >= 65
-                ? 65
-                : null);
     const ssl = sslStatusDisplay(report.metadata);
     const orgVerif = orgVerificationDisplay(report.metadata);
     return (<div className="max-w-7xl mx-auto space-y-8 pb-16 print-page">
@@ -281,7 +268,7 @@ export function ReportView({ report, dnaData = null, isAdminView = false }) {
         <div className="p-4 rounded-2xl bg-card border border-border shadow-sm space-y-1">
           <span className="text-xs text-muted-foreground">Content Inspected</span>
           <p className="text-sm font-bold text-foreground">
-            {report.metadata?.textLength ?? report.rawText?.length ?? 0} chars
+            {report.metadata?.textLength || report.rawText.length} chars
           </p>
         </div>
 
@@ -298,74 +285,58 @@ export function ReportView({ report, dnaData = null, isAdminView = false }) {
         </div>
       </div>
 
-      {/* Scam DNA Match Explanation */}
-      {dnaData && (dnaData.family || (dnaData.matchedIdentifiers?.length ?? 0) > 0 || (dnaData.maxSimilarity ?? 0) >= 0.5) && (<div className="rounded-3xl border border-amber-500/30 bg-card p-6 sm:p-7 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                <Link2 className="w-4 h-4"/>
-                Scam DNA Cluster Match
-              </div>
-              <h2 className="text-lg font-bold text-foreground">
-                {dnaData.family?.title || "Linked Reported Scholarship Listings"}
-              </h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {dnaData.family?.status && (<span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${dnaData.family.status === "APPROVED"
-                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25"
-                    : dnaData.family.status === "REJECTED"
-                        ? "bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-border"
-                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25"}`}>
-                  {dnaData.family.status === "APPROVED" ? "Approved Campaign" : dnaData.family.status === "PENDING" ? "Pending Moderator Review" : "Rejected"}
-                </span>)}
-              {dnaData.family?.canViewPublicFamily && (<Link href={`/family/${dnaData.family.id}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-90 transition-opacity">
-                  View Family Page
-                  <ExternalLink className="w-3.5 h-3.5"/>
-                </Link>)}
-            </div>
-          </div>
+      {/* Scam DNA Card */}
+      <div className="rounded-2xl border border-border bg-card p-6 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+            <GitFork className="w-4 h-4 text-primary"/>
+            Scam DNA — Related Pattern Cluster
+          </h2>
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[11px] font-semibold self-start sm:self-auto">
+            Automated match, not verified
+          </span>
+        </div>
 
-          <div className="space-y-2">
-            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              Why These Reported Listings Matched:
-            </span>
-            <ul className="space-y-1.5 text-xs">
-              {(dnaData.matchedIdentifiers || []).map((ident, idx) => (<li key={`${ident.type}-${idx}`} className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 border border-border/70">
-                  <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
-                    {ident.type}
-                  </span>
-                  <span className="text-foreground">
-                    Shared reported identifier: <strong className="font-mono">{ident.value}</strong>
-                  </span>
-                </li>))}
-              {typeof dnaData.maxSimilarity === "number" && dnaData.maxSimilarity >= 0.5 && (<li className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 border border-border/70">
-                  <span className="px-2 py-0.5 rounded bg-primary/15 text-primary font-bold text-[10px]">
-                    TEXT SIMILARITY
-                  </span>
-                  <span className="text-foreground">
-                    3-gram template text similarity: <strong>{Math.round(dnaData.maxSimilarity * 100)}%</strong>
-                  </span>
-                </li>)}
-            </ul>
-          </div>
-
-          {(dnaData.linkedReports?.length ?? 0) > 0 && (<div className="space-y-2">
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                Other Linked Reported Scans ({dnaData.linkedReports.length}):
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {dnaData.linkedReports.slice(0, 6).map((peer) => (<Link key={peer.id} href={`/report/${peer.id}`} className="p-3 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 transition-colors flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-foreground truncate">{peer.title || "Scholarship Scan"}</p>
-                      <p className="text-[11px] font-mono text-muted-foreground truncate">{peer.domain || "Text-only scan"}</p>
-                    </div>
-                    <span className="shrink-0 font-bold text-rose-600 dark:text-rose-400">
-                      {peer.riskScore}/100
+        {report.scamDna ? (
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
+            <div className="space-y-2">
+              <p className="text-sm font-semibold text-foreground">
+                Matched Family: {report.scamDna.title}{" "}
+                <span className="text-xs font-normal text-muted-foreground">
+                  ({report.scamDna.memberCount} linked scans)
+                </span>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Why it matched: <strong className="text-foreground">{report.scamDna.matchReason}</strong>
+              </p>
+              {report.scamDna.sharedIdentifiers?.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {report.scamDna.sharedIdentifiers.map((ident) => (
+                    <span
+                      key={`${ident.type}:${ident.maskedValue}`}
+                      className="text-[11px] font-mono px-2 py-0.5 rounded bg-muted border border-border text-foreground"
+                    >
+                      {ident.type}: {ident.maskedValue}
                     </span>
-                  </Link>))}
-              </div>
-            </div>)}
-        </div>)}
+                  ))}
+                </div>
+              )}
+            </div>
+            <Link
+              href={`/family/${report.scamDna.familyId}`}
+              className="shrink-0 inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-white text-xs font-semibold hover:bg-primary/90 transition-colors"
+            >
+              <span>Inspect Scam Family</span>
+              <ArrowRight className="w-3.5 h-3.5"/>
+            </Link>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            This scan has not been linked to a multi-scan Scam DNA family yet. Scans with a risk score of 25 or higher
+            are grouped automatically when they share a masked contact identifier, domain, or near-identical text.
+          </p>
+        )}
+      </div>
 
       {/* Categorized Findings Tabs */}
       <div className="space-y-4">
@@ -431,16 +402,6 @@ export function ReportView({ report, dnaData = null, isAdminView = false }) {
           <span className="text-xs text-muted-foreground">Click any analyzer to inspect details</span>
         </div>
 
-        {appliedFloor && (<div className="flex items-start gap-2.5 p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 text-xs text-foreground">
-            <Info className="w-4 h-4 text-amber-500 shrink-0 mt-0.5"/>
-            <p className="leading-relaxed">
-              <strong>Minimum Score Floor Applied:</strong>{" "}
-              {appliedFloor === 80
-                    ? `Category contributions summed to ${categorySum}/100, and at least one CRITICAL indicator triggered a minimum floor of 80 (final score: ${report.riskScore}/100).`
-                    : `Category contributions summed to ${categorySum}/100, and ${highCount} HIGH indicators triggered a minimum floor of 65 (final score: ${report.riskScore}/100).`}
-            </p>
-          </div>)}
-
         <div className="space-y-3">
           {analyzers.map((item) => {
             const Icon = item.icon;
@@ -485,7 +446,7 @@ export function ReportView({ report, dnaData = null, isAdminView = false }) {
                     <div className="flex flex-wrap items-center justify-between text-xs text-muted-foreground bg-card/80 p-2.5 rounded-lg border border-border/70">
                       <span>Category Final Contribution: <strong className="text-foreground">+{contribution} pts</strong></span>
                       <span>Category Maximum Cap: <strong className="text-foreground">{item.maxPts} pts</strong></span>
-                      <span>Uncapped Raw Flags Sum: <strong className="text-foreground">{result?.rawScore ?? result?.score ?? 0} pts</strong></span>
+                      <span>Uncapped Raw Flags Sum: <strong className="text-foreground">{result?.score ?? 0} pts</strong></span>
                     </div>
                     {flags.length > 0 ? (<div className="space-y-2">
                         <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Findings:</span>
@@ -553,21 +514,17 @@ export function ReportView({ report, dnaData = null, isAdminView = false }) {
         </p>
       </div>
 
-      {/* Raw Text Inspector (administrators only) */}
+      {/* Raw Text Inspector */}
       <div className="rounded-2xl border border-border bg-card p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-foreground">Scanned Content Snippet</h3>
-          {report.rawText && (<button type="button" onClick={() => setShowRawText(!showRawText)} className="text-xs font-semibold text-primary hover:underline">
-              {showRawText ? "Collapse text" : "Expand text"}
-            </button>)}
+          <button type="button" onClick={() => setShowRawText(!showRawText)} className="text-xs font-semibold text-primary hover:underline">
+            {showRawText ? "Collapse text" : "Expand text"}
+          </button>
         </div>
-        {report.rawText ? (<div className={`font-mono text-xs text-muted-foreground bg-muted p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed ${showRawText ? "max-h-96" : "max-h-24 overflow-hidden"}`}>
-            {report.rawText}
-          </div>) : (<p className="text-xs text-muted-foreground bg-muted/50 p-3.5 rounded-xl border border-border/60">
-            {isAdminView
-                ? "No raw text recorded for this scan."
-                : "Raw scraped text is hidden for privacy and visible only to signed-in administrators."}
-          </p>)}
+        <div className={`font-mono text-xs text-muted-foreground bg-muted p-4 rounded-xl overflow-x-auto whitespace-pre-wrap leading-relaxed ${showRawText ? "max-h-96" : "max-h-24 overflow-hidden"}`}>
+          {report.rawText}
+        </div>
       </div>
     </div>);
 }

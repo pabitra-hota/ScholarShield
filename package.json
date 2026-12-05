@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "seed": "tsx prisma/seed.js",
+    "backfill:dna": "tsx prisma/backfill-scam-dna.js",
     "test": "vitest run"
   },
   "dependencies": {

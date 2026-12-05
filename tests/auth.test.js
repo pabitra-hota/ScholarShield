@@ -1,21 +1,26 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { hashPassword, verifyPassword } from "../lib/auth";
 import { POST as loginPOST } from "../app/api/auth/login/route";
+import { POST as registerPOST } from "../app/api/auth/register/route";
 import { GET as meGET } from "../app/api/auth/me/route";
 import { POST as logoutPOST } from "../app/api/auth/logout/route";
 import { NextRequest } from "next/server";
 import { prisma } from "../lib/prisma";
 describe("ScholarShield Authentication System", () => {
     const testEmail = "authtest@scholarshield.org";
+    const signupEmail = "newstudent@scholarshield.org";
+    const testEmails = [testEmail, signupEmail];
     const testPassword = "SecurePassword2026!";
-    beforeEach(async () => {
+    async function cleanupTestUser() {
         await prisma.session.deleteMany({
-            where: { user: { email: testEmail } },
+            where: { user: { email: { in: testEmails } } },
         });
         await prisma.user.deleteMany({
-            where: { email: testEmail },
+            where: { email: { in: testEmails } },
         });
-    });
+    }
+    beforeEach(cleanupTestUser);
+    afterAll(cleanupTestUser);
     it("hashes passwords securely using scrypt with unique salt", async () => {
         const hash1 = await hashPassword(testPassword);
         const hash2 = await hashPassword(testPassword);
@@ -65,7 +70,7 @@ describe("ScholarShield Authentication System", () => {
                 email: testEmail,
                 name: "Session Test User",
                 passwordHash,
-                role: "ADMIN",
+                role: "USER",
             },
         });
         // Create a login session
@@ -97,5 +102,71 @@ describe("ScholarShield Authentication System", () => {
         const meAfterLogout = await meGET(meReq);
         const afterData = await meAfterLogout.json();
         expect(afterData.authenticated).toBe(false);
+    });
+    it("registers a new user account, sets session cookie, and rejects duplicates", async () => {
+        const regReq = new NextRequest("http://localhost:3000/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+                name: "New Student",
+                email: "NewStudent@ScholarShield.org",
+                password: testPassword,
+                role: "ADMIN", // Should be ignored and forced to USER
+            }),
+        });
+        const regRes = await registerPOST(regReq);
+        expect(regRes.status).toBe(201);
+        const regData = await regRes.json();
+        expect(regData.success).toBe(true);
+        expect(regData.user.email).toBe(signupEmail);
+        expect(regData.user.name).toBe("New Student");
+        expect(regData.user.role).toBe("USER");
+
+        const setCookie = regRes.headers.get("set-cookie") || "";
+        const token = setCookie.split("scholarshield_session=")[1]?.split(";")[0];
+        expect(token).toBeDefined();
+
+        // Newly registered session works with /api/auth/me
+        const meRes = await meGET(
+            new NextRequest("http://localhost:3000/api/auth/me", {
+                headers: { cookie: `scholarshield_session=${token}` },
+            })
+        );
+        const meData = await meRes.json();
+        expect(meData.authenticated).toBe(true);
+        expect(meData.user.email).toBe(signupEmail);
+
+        // Logging in again with the newly registered account succeeds
+        const loginRes = await loginPOST(
+            new NextRequest("http://localhost:3000/api/auth/login", {
+                method: "POST",
+                body: JSON.stringify({ email: signupEmail, password: testPassword }),
+            })
+        );
+        expect(loginRes.status).toBe(200);
+
+        // Duplicate registration is rejected with 409
+        const dupRes = await registerPOST(
+            new NextRequest("http://localhost:3000/api/auth/register", {
+                method: "POST",
+                body: JSON.stringify({
+                    name: "Another Student",
+                    email: signupEmail,
+                    password: testPassword,
+                }),
+            })
+        );
+        expect(dupRes.status).toBe(409);
+    });
+    it("rejects invalid sign up payloads", async () => {
+        const badReq = new NextRequest("http://localhost:3000/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+                name: "A",
+                email: "not-an-email",
+                password: "123",
+            }),
+        });
+        const badRes = await registerPOST(badReq);
+        expect(badRes.status).toBe(400);
     });
 });

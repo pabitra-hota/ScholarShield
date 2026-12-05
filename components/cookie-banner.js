@@ -137,7 +137,7 @@ export function CookieBanner() {
                     </span>
                   </h3>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    ScholarShield uses strictly necessary session cookies for administrative authentication and security, plus optional preference storage (e.g. dark/light theme). We never use third-party marketing or cross-site tracking cookies.
+                    ScholarShield uses strictly necessary session cookies for account authentication and security, plus optional preference storage (e.g. dark/light theme). We never use third-party marketing or cross-site tracking cookies.
                   </p>
                 </div>
               </div>
@@ -222,7 +222,7 @@ export function CookieBanner() {
                   </span>
                 </div>
                 <p className="text-muted-foreground leading-relaxed pl-6">
-                  Essential for basic platform security, maintaining admin sessions (<code className="font-mono text-foreground/80">scholarshield_session</code>), and preserving safety against Cross-Site Request Forgery (CSRF). These cannot be disabled.
+                  Essential for basic platform security, maintaining signed-in sessions (<code className="font-mono text-foreground/80">scholarshield_session</code>), and preserving safety against Cross-Site Request Forgery (CSRF). These cannot be disabled.
                 </p>
               </div>
 

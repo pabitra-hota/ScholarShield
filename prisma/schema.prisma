@@ -1,14 +1,13 @@
 // ScholarShield Prisma Schema
-// Database: PostgreSQL (Vercel Postgres in production, SQLite locally)
+// Database: SQLite (prisma/dev.db)
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
 }
 
 // Stores results of each analyzed scholarship
@@ -27,17 +26,19 @@ model ScanReport {
   analyzerResults String   // JSON serialized breakdown per analyzer
   flags           String   // JSON serialized array of all detected flags with severity
   metadata        String?  // JSON: emails found, forms found, SSL status, domain age
-  scamFamilyId    String?
-  dnaMatchInfo    String?  // JSON: matched identifiers, text similarity, and linked report explanations
-  scamFamily      ScamFamily?      @relation(fields: [scamFamilyId], references: [id], onDelete: SetNull)
-  identifiers     ScanIdentifier[]
+  familyId        String?
+  family          ScamFamily? @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  familyReason    String?  // Masked reason why this scan linked to its family
+  contentHash     String?  // SHA-256 of normalized URL + full combined text for dedup
+  identifiers     Identifier[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([domain])
   @@index([riskScore])
   @@index([createdAt])
-  @@index([scamFamilyId])
+  @@index([familyId])
+  @@index([contentHash])
 }
 
 // Stores community reported suspicious scholarship links
@@ -113,46 +114,31 @@ model Session {
   @@index([userId])
 }
 
-// Clustered campaign of linked suspicious scholarship reports (Scam DNA)
+// Automated cluster of scans sharing identifiers or near-identical text
 model ScamFamily {
-  id        String       @id @default(cuid())
-  slug      String       @unique
-  title     String
-  status    String       @default("PENDING") // PENDING | APPROVED | REJECTED
-  summary   String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
-  reports   ScanReport[]
-
-  @@index([status])
-  @@index([slug])
+  id          String       @id @default(cuid())
+  title       String
+  links       String       @default("[]") // JSON array of masked link edges & reasons
+  meTooCount  Int          @default(0)
+  scans       ScanReport[]
+  identifiers Identifier[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
-// Normalized contact/payment/domain identifier extracted from scans
+// Extracted normalized identifier linked to a scan (and optionally its family)
 model Identifier {
-  id        String           @id @default(cuid())
-  type      String           // UPI | PHONE | EMAIL | DOMAIN
-  value     String           // normalized value
-  createdAt DateTime         @default(now())
-  reports   ScanIdentifier[]
-
-  @@unique([type, value])
-  @@index([type])
-  @@index([value])
-}
-
-// Join table linking normalized identifiers to specific scan reports
-model ScanIdentifier {
-  id           String     @id @default(cuid())
+  id           String      @id @default(cuid())
+  type         String      // UPI | PHONE | EMAIL | DOMAIN
+  value        String
+  maskedValue  String
   scanReportId String
-  identifierId String
-  rawMatch     String?
-  createdAt    DateTime   @default(now())
+  scanReport   ScanReport  @relation(fields: [scanReportId], references: [id], onDelete: Cascade)
+  familyId     String?
+  family       ScamFamily? @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
 
-  scanReport   ScanReport @relation(fields: [scanReportId], references: [id], onDelete: Cascade)
-  identifier   Identifier @relation(fields: [identifierId], references: [id], onDelete: Cascade)
-
-  @@unique([scanReportId, identifierId])
-  @@index([identifierId])
-  @@index([scanReportId])
+  @@unique([scanReportId, type, value])
+  @@index([type, value])
+  @@index([familyId])
 }

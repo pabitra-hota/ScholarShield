@@ -1,6 +1,6 @@
 # ScholarShield 🛡️
 ### Automated Scholarship Scam Detection & Verification Portal
-*University Continuous Assessment Project • Next.js 16, JavaScript, Prisma (PostgreSQL), Tailwind CSS, Vitest*
+*University Continuous Assessment Project • Next.js 16, JavaScript, Prisma (SQLite), Tailwind CSS, Vitest*
 
 ---
 
@@ -43,7 +43,7 @@ flowchart TD
     Override -->|Upfront Fee / Crypto / Spoofing| HighRiskLock["Force High Risk (Score >= 75)"]
     Override -->|Standard Weighted Sum| CompositeScore["Final Risk Score (0-100) & Verdict"]
     
-    HighRiskLock --> DB[("PostgreSQL Database")]
+    HighRiskLock --> DB[("SQLite Database (prisma/dev.db)")]
     CompositeScore --> DB
     
     DB --> ReportPage["Detailed Report Page (/report/[id])"]
@@ -61,7 +61,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **Framework** | **Next.js 16 (App Router)** | Strict React Server Components (RSC) by default for zero client bundle bloat; Client Components used only for interactive charts, form states, and theme toggling. |
 | **Language** | **JavaScript (ES modules)** | Plain, readable code across analyzers, database queries, and API route handlers. Request bodies are validated at runtime with Zod. |
-| **Database & ORM** | **Prisma ORM with PostgreSQL** | The same database engine locally and in the cloud, with versioned migrations. |
+| **Database & ORM** | **Prisma ORM with SQLite** | Local zero-setup `prisma/dev.db` file with versioned SQLite migrations. |
 | **Styling & Theme** | **Tailwind CSS + next-themes** | Accessible modern design system, responsive layouts, accessible semantic HTML, and Dark/Light mode toggle. |
 | **Data Visualization**| **Recharts** | Real-time SVG charts for risk distribution (Donut), top fraud categories (Bar), and scan history trends (Area). |
 | **Data Extraction** | **Cheerio + Native Fetch** | Fast HTML parsing without spinning heavy headless browsers, accompanied by custom SSRF guardrails. |
@@ -73,12 +73,11 @@ flowchart TD
 
 ## 3. Quick Start & Setup Instructions
 
-ScholarShield is runs locally from a clean clone with a local PostgreSQL server.
+ScholarShield runs locally from a clean clone using SQLite (`prisma/dev.db`).
 
 ### Prerequisites
 - Node.js 20.11 or newer (tested on Node 22)
 - npm 9+
-- PostgreSQL (tested with 17). On macOS: `brew install postgresql@17`
 
 ### 1. Clone & Install Dependencies
 ```bash
@@ -87,45 +86,37 @@ cd scholarshield
 npm install
 ```
 
-### 2. Create the Database
-```bash
-brew services run postgresql@17   # start PostgreSQL (macOS, Homebrew)
-createdb scholarshield
-```
-
-### 3. Configure Environment Variables
+### 2. Configure Environment Variables
 ```bash
 cp .env.example .env
 ```
 Choose a password (12+ characters) for each `SEED_*_PASSWORD` line; the seed stops without them.
-Then replace `YOUR_USER` in `.env` with your PostgreSQL role (on Homebrew, your macOS username):
 ```env
-DATABASE_URL="postgresql://YOUR_USER@localhost:5432/scholarshield"
-DIRECT_URL="postgresql://YOUR_USER@localhost:5432/scholarshield"
+DATABASE_URL="file:./dev.db"
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 ```
-`DATABASE_URL` is used by the app. `DIRECT_URL` is used by Prisma migrations. Locally they are the same; on a hosted database with connection pooling, `DATABASE_URL` is the pooled URL and `DIRECT_URL` is the direct one.
 
-### 4. Run Database Migrations & Seed Data
+### 3. Run Database Migrations, Seed & Backfill Scam DNA
 ```bash
-npx prisma migrate dev
+npx prisma migrate deploy
 npm run seed
+npm run backfill:dna
 ```
 > **Warning:** `npm run seed` deletes existing scans, reports, users and sessions before inserting demo data.
 >
 > **What this does:**
-> - Applies the schema to your PostgreSQL database.
+> - Applies the SQLite schema migrations to `prisma/dev.db`.
 > - Seeds 25 verified legitimate world-renowned scholarships (Fulbright, Chevening, DAAD, MEXT, Erasmus Mundus, etc.).
 > - Seeds 15 known malicious look-alike domains and scam tropes.
-> - Seeds initial community reports and representative scan reports for instant dashboard visualization.
+> - Seeds initial community reports and representative scan reports, and links matching scans into Scam DNA families via `npm run backfill:dna`.
 
-### 5. Run Unit Test Suite
+### 4. Run Unit Test Suite
 ```bash
 npm test
 ```
-Runs 78 Vitest tests (some need the database to be running) verifying every analyzer, similarity algorithms, Levenshtein distance, SSRF guards, and acceptance criteria.
+Runs the Vitest test suite verifying every analyzer, similarity algorithms, Levenshtein distance, SSRF guards, Scam DNA linking/masking, and acceptance criteria.
 
-### 6. Start Development Server
+### 5. Start Development Server
 ```bash
 npm run dev
 ```
@@ -228,7 +219,13 @@ ScholarShield implements multi-layer SSRF (Server-Side Request Forgery) protecti
 
 ---
 
-## 7. Database Models (Prisma & PostgreSQL)
+## 7. Scam DNA & Database Models (Prisma & SQLite)
+
+ScholarShield's **Scam DNA** feature (`lib/scam-dna.js` and `lib/scam-dna-db.js`) answers *"who else has this scammer targeted?"*:
+- **Identifier extraction:** Extracts UPI IDs, normalized phone numbers (`+91` and spacing), emails, and non-whitelisted domains from the full combined text before the 5,000-character database cut. Official/whitelisted scholarship domains and emails are ignored.
+- **Family linking & merging:** Scans with `riskScore >= 25` link into a `ScamFamily` (minimum 2 distinct scans) if they share an identifier or reach 3-gram Jaccard text similarity `>= 0.5` against the latest 500 eligible scans. Identical re-submissions (`contentHash`) do not inflate counts, and scans bridging two families merge them inside `prisma.$transaction`.
+- **Privacy & disclaimers:** Phone numbers, UPI IDs, and emails are masked everywhere on `/family`, `/family/[familyId]`, the SVG connection graph, WhatsApp share text, `/api/family/[familyId]`, and the intercepting modal (e.g., `98xxxxxx21`), raw scan text is never exposed on family pages, and every family is labeled *"Automated match, not verified"*.
+- **"I got this too" limitation:** Repeat clicks are limited using an `HttpOnly` browser cookie (`scholarshield_metoo`) in a Zod-validated Server Action; **this cookie check is not abuse-proof** because a user can clear cookies, use incognito mode, or switch browsers to vote again.
 
 ```prisma
 // Scan Results
@@ -306,7 +303,7 @@ Paste: *"Guaranteed $15,000 grant! Only 5 spots left. Pay the $75 processing fee
 Show the charts, then search and filter the scan table.
 
 ### Step 5: Community reporting (`/report-scam`) and Learn (`/learn`)
-Submit a suspicious URL. It is stored as `PENDING_REVIEW` and is **not** blacklisted until an administrator verifies it.
+Submit a suspicious URL. It is stored as `PENDING_REVIEW` and is **not** blacklisted until verified.
 
 ### Accounts
 `npm run seed` creates `admin@scholarshield.org`, `auditor@scholarshield.org` and `student@scholarshield.org`. Their passwords are the `SEED_*_PASSWORD` values in your `.env`.

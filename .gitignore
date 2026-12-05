@@ -24,10 +24,12 @@ prisma/dev.db
 prisma/dev.db-journal
 
 # Environment variables
+.env
 .env*.local
 
 # OS files
 .DS_Store
 *.pem
 
-.env
+# Vercel
+.vercel

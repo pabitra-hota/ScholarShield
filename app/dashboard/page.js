@@ -1,7 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { getServerSessionUser } from "@/lib/auth";
-import { sanitizeReportListItem } from "@/lib/mask";
-import { getDashboardStats } from "@/lib/stats";
 import { DashboardCharts } from "@/components/dashboard-charts";
 import { DashboardTable } from "@/components/dashboard-table";
 import { ShieldCheck, ShieldAlert, AlertTriangle, Activity, BarChart3 } from "lucide-react";
@@ -12,32 +9,86 @@ export const metadata = {
 };
 export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
-    // 1. Fetch aggregate statistics (rawText and metadata are omitted from DB select)
-    const [stats, recentReports, viewer] = await Promise.all([
-        getDashboardStats(),
+    // 1. Fetch aggregate statistics
+    const [totalScans, allReports] = await Promise.all([
+        prisma.scanReport.count(),
         prisma.scanReport.findMany({
             orderBy: { createdAt: "desc" },
             take: 100,
-            select: {
-                id: true,
-                url: true,
-                domain: true,
-                title: true,
-                targetOrg: true,
-                riskScore: true,
-                verdict: true,
-                confidence: true,
-                summary: true,
-                topReasons: true,
-                createdAt: true,
-            },
         }),
-        getServerSessionUser(),
     ]);
-    const isAdmin = viewer?.role === "ADMIN";
-    const { totalScans, safeCount: lowerCount, flaggedCount, flaggedPercentage, averageRiskScore: avgRiskScore } = stats.summary;
-    // 2. Format recent reports for table
-    const formattedReports = recentReports.map((r) => {
+    // Classify each report using the centralized function
+    let lowerCount = 0, moderateCount = 0, highCount = 0, criticalCount = 0;
+    for (const r of allReports) {
+        const level = classifyRiskLevel(r.riskScore);
+        if (level === "LOWER_RISK")
+            lowerCount++;
+        else if (level === "MODERATE_RISK")
+            moderateCount++;
+        else if (level === "HIGH_RISK")
+            highCount++;
+        else
+            criticalCount++;
+    }
+    const flaggedCount = moderateCount + highCount + criticalCount;
+    const flaggedPercentage = totalScans > 0 ? Math.round((flaggedCount / totalScans) * 100) : 0;
+    const avgRiskScore = totalScans > 0 ? Math.round(allReports.reduce((acc, r) => acc + r.riskScore, 0) / totalScans) : 0;
+    // 2. Format chart data
+    const riskDistribution = [
+        { name: "Lower Risk", value: lowerCount, color: "#10b981" },
+        { name: "Moderate Risk", value: moderateCount, color: "#f59e0b" },
+        { name: "High Risk", value: highCount, color: "#ef4444" },
+        { name: "Critical Risk", value: criticalCount, color: "#dc2626" },
+    ];
+    const categoryCounts = {
+        "Payment Demands": 0,
+        "Domain Spoofing": 0,
+        "Fake Org Signals": 0,
+        "Plagiarism": 0,
+        "Urgency & PII": 0,
+    };
+    for (const r of allReports) {
+        try {
+            const flags = JSON.parse(r.flags);
+            for (const flag of flags) {
+                if (flag.category === "PAYMENT")
+                    categoryCounts["Payment Demands"]++;
+                else if (flag.category === "DOMAIN")
+                    categoryCounts["Domain Spoofing"]++;
+                else if (flag.category === "FAKE_ORG")
+                    categoryCounts["Fake Org Signals"]++;
+                else if (flag.category === "CONTENT")
+                    categoryCounts["Plagiarism"]++;
+                else if (flag.category === "LANGUAGE")
+                    categoryCounts["Urgency & PII"]++;
+            }
+        }
+        catch {
+            // ignore parse errors
+        }
+    }
+    const categoriesChart = Object.entries(categoryCounts).map(([category, count]) => ({
+        category,
+        count,
+    }));
+    // Timeline chart grouped by date
+    const timelineMap = new Map();
+    // Reverse chronological for chart
+    const chronReports = [...allReports].reverse();
+    for (const r of chronReports) {
+        const dStr = new Date(r.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        const cur = timelineMap.get(dStr) || { date: dStr, safe: 0, flagged: 0, total: 0 };
+        cur.total++;
+        const isLow = classifyRiskLevel(r.riskScore) === "LOWER_RISK";
+        if (isLow)
+            cur.safe++;
+        else
+            cur.flagged++;
+        timelineMap.set(dStr, cur);
+    }
+    const timelineChart = Array.from(timelineMap.values());
+    // 3. Format reports for table
+    const formattedReports = allReports.map((r) => {
         let topReasons = [];
         try {
             topReasons = JSON.parse(r.topReasons);
@@ -45,19 +96,19 @@ export default async function DashboardPage() {
         catch {
             topReasons = [];
         }
-        return sanitizeReportListItem({
+        return {
             id: r.id,
             url: r.url,
             domain: r.domain,
             title: r.title,
             targetOrg: r.targetOrg,
             riskScore: r.riskScore,
-            verdict: classifyRiskLevel(r.riskScore),
+            verdict: r.verdict,
             confidence: r.confidence,
             summary: r.summary,
             topReasons,
             createdAt: r.createdAt.toISOString(),
-        }, isAdmin);
+        };
     });
     return (<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
       {/* Header */}
@@ -121,7 +172,11 @@ export default async function DashboardPage() {
       </div>
 
       {/* Visual Charts */}
-      <DashboardCharts charts={stats.charts}/>
+      <DashboardCharts charts={{
+            riskDistribution,
+            categoriesChart,
+            timelineChart,
+        }}/>
 
       {/* Searchable History Table */}
       <DashboardTable initialReports={formattedReports}/>

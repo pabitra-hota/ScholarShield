@@ -3,35 +3,6 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Search, ArrowUpDown, ExternalLink, ChevronLeft, ChevronRight, ShieldCheck, ShieldAlert, AlertTriangle, } from "lucide-react";
 import { classifyRiskLevel, riskLevelLabel } from "@/lib/types";
-export function filterAndSortReports(reports, { search = "", selectedVerdict = "ALL", sortBy = "date", sortOrder = "desc" } = {}) {
-    return reports
-        .filter((r) => {
-        // Verdict filter derived from riskScore so legacy/mismatched verdict strings stay consistent
-        if (selectedVerdict !== "ALL" && classifyRiskLevel(r.riskScore) !== selectedVerdict) {
-            return false;
-        }
-        // Search query filter
-        if (search) {
-            const q = search.toLowerCase();
-            const titleMatch = r.title?.toLowerCase().includes(q) || false;
-            const domainMatch = r.domain?.toLowerCase().includes(q) || false;
-            const orgMatch = r.targetOrg?.toLowerCase().includes(q) || false;
-            const summaryMatch = r.summary?.toLowerCase().includes(q) || false;
-            return titleMatch || domainMatch || orgMatch || summaryMatch;
-        }
-        return true;
-    })
-        .sort((a, b) => {
-        if (sortBy === "date") {
-            const diff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-            return sortOrder === "desc" ? diff : -diff;
-        }
-        else {
-            const diff = b.riskScore - a.riskScore;
-            return sortOrder === "desc" ? diff : -diff;
-        }
-    });
-}
 export function DashboardTable({ initialReports }) {
     const [search, setSearch] = useState("");
     const [selectedVerdict, setSelectedVerdict] = useState("ALL");
@@ -41,7 +12,33 @@ export function DashboardTable({ initialReports }) {
     const pageSize = 8;
     // Filter and sort reports
     const filteredReports = useMemo(() => {
-        return filterAndSortReports(initialReports, { search, selectedVerdict, sortBy, sortOrder });
+        return initialReports
+            .filter((r) => {
+            // Verdict filter
+            if (selectedVerdict !== "ALL" && r.verdict !== selectedVerdict) {
+                return false;
+            }
+            // Search query filter
+            if (search) {
+                const q = search.toLowerCase();
+                const titleMatch = r.title?.toLowerCase().includes(q) || false;
+                const domainMatch = r.domain?.toLowerCase().includes(q) || false;
+                const orgMatch = r.targetOrg?.toLowerCase().includes(q) || false;
+                const summaryMatch = r.summary?.toLowerCase().includes(q) || false;
+                return titleMatch || domainMatch || orgMatch || summaryMatch;
+            }
+            return true;
+        })
+            .sort((a, b) => {
+            if (sortBy === "date") {
+                const diff = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                return sortOrder === "desc" ? diff : -diff;
+            }
+            else {
+                const diff = b.riskScore - a.riskScore;
+                return sortOrder === "desc" ? diff : -diff;
+            }
+        });
     }, [initialReports, search, selectedVerdict, sortBy, sortOrder]);
     const totalPages = Math.max(1, Math.ceil(filteredReports.length / pageSize));
     const paginatedReports = filteredReports.slice((currentPage - 1) * pageSize, currentPage * pageSize);

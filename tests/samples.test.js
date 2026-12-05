@@ -1,9 +1,6 @@
-import dns from "dns";
-import http from "http";
-import https from "https";
-import { EventEmitter } from "events";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { runScholarshipAnalysis } from "../lib/engine";
+import { describe, it, expect, afterAll } from "vitest";
+import { prisma } from "../lib/prisma";
+import { runScholarshipAnalysis as rawRunScholarshipAnalysis } from "../lib/engine";
 import { analyzeDomain } from "../lib/analyzers/domain-analyzer";
 import { analyzePaymentDemands } from "../lib/analyzers/payment-analyzer";
 import { analyzeFakeOrganization } from "../lib/analyzers/fake-org-analyzer";
@@ -12,27 +9,53 @@ import { analyzeSuspiciousLanguage } from "../lib/analyzers/suspicious-language-
 import { aggregateRisk } from "../lib/risk";
 import sampleScams from "../lib/data/sample-scams.json";
 import legitScholarships from "../lib/data/legit-scholarships.json";
+
+const createdReportIds = [];
+
+async function runScholarshipAnalysis(input) {
+    const result = await rawRunScholarshipAnalysis(input);
+    if (result?.reportId) {
+        createdReportIds.push(result.reportId);
+    }
+    return result;
+}
+
+afterAll(async () => {
+    if (createdReportIds.length === 0) return;
+    const rows = await prisma.scanReport.findMany({
+        where: { id: { in: createdReportIds } },
+        select: { id: true, familyId: true },
+    });
+    const familyIds = Array.from(new Set(rows.map((r) => r.familyId).filter(Boolean)));
+    const deletedSet = new Set(createdReportIds);
+    await prisma.identifier.deleteMany({ where: { scanReportId: { in: createdReportIds } } });
+    await prisma.scanReport.deleteMany({ where: { id: { in: createdReportIds } } });
+    for (const familyId of familyIds) {
+        const remaining = await prisma.scanReport.findMany({
+            where: { familyId },
+            select: { id: true },
+        });
+        if (remaining.length < 2) {
+            await prisma.scanReport.updateMany({
+                where: { familyId },
+                data: { familyId: null, familyReason: null },
+            });
+            await prisma.scamFamily.deleteMany({ where: { id: familyId } });
+        } else {
+            const fam = await prisma.scamFamily.findUnique({ where: { id: familyId } });
+            if (fam) {
+                let links = [];
+                try { links = JSON.parse(fam.links || "[]"); } catch { links = []; }
+                const filtered = links.filter((l) => !deletedSet.has(l.a) && !deletedSet.has(l.b));
+                await prisma.scamFamily.update({
+                    where: { id: familyId },
+                    data: { links: JSON.stringify(filtered) },
+                });
+            }
+        }
+    }
+});
 describe("ScholarShield Regression & Acceptance Tests", () => {
-    beforeEach(() => {
-        // Mock DNS to a public IP so fail-closed SSRF allows test URLs offline,
-        // and fast-fail outbound HTTP/S requests instead of hitting external servers.
-        vi.spyOn(dns.promises, "lookup").mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
-        const mockTransport = () => {
-            const req = new EventEmitter();
-            req.setTimeout = () => {};
-            req.destroy = () => {};
-            req.end = () => {
-                process.nextTick(() => req.emit("error", new Error("Mocked offline transport")));
-            };
-            return req;
-        };
-        vi.spyOn(http, "request").mockImplementation(mockTransport);
-        vi.spyOn(https, "request").mockImplementation(mockTransport);
-        vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Mocked offline RDAP"));
-    });
-    afterEach(() => {
-        vi.restoreAllMocks();
-    });
     it("submitting a known scam sample returns High Risk with multiple flags", async () => {
         const scamSample = sampleScams[0];
         const result = await runScholarshipAnalysis({
