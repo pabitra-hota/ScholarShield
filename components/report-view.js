@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { MAX_CONTRIBUTIONS, TOTAL_CAP } from "@/lib/risk";
 import Link from "next/link";
-import { Printer, AlertTriangle, Globe, CreditCard, Building2, FileCheck2, Flame, CheckCircle, XCircle, Info, Calendar, ExternalLink, ChevronDown, ChevronUp, Share2, Flag, ArrowLeft, ShieldQuestion, Eye, } from "lucide-react";
+import { Printer, AlertTriangle, Globe, CreditCard, Building2, FileCheck2, Flame, CheckCircle, XCircle, Info, Calendar, ExternalLink, ChevronDown, ChevronUp, Share2, Flag, ArrowLeft, ShieldQuestion, Eye, Link2, } from "lucide-react";
 import { RiskGauge } from "./risk-gauge";
 import { classifyRiskLevel, riskLevelLabel, REPORT_DISCLAIMER } from "@/lib/types";
 /** Determine analysis mode label */
@@ -56,7 +56,7 @@ function orgVerificationDisplay(meta) {
         return { label: "Mismatch Detected", color: "text-rose-600 dark:text-rose-400" };
     return { label: "Unverified", color: "text-amber-600 dark:text-amber-400" };
 }
-export function ReportView({ report, isAdminView = false }) {
+export function ReportView({ report, dnaData = null, isAdminView = false }) {
     const [expandedAnalyzer, setExpandedAnalyzer] = useState(null);
     const [showRawText, setShowRawText] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
@@ -297,6 +297,75 @@ export function ReportView({ report, isAdminView = false }) {
           <p className="text-[10px] text-muted-foreground">Suspicious / Trust / Inconclusive</p>
         </div>
       </div>
+
+      {/* Scam DNA Match Explanation */}
+      {dnaData && (dnaData.family || (dnaData.matchedIdentifiers?.length ?? 0) > 0 || (dnaData.maxSimilarity ?? 0) >= 0.5) && (<div className="rounded-3xl border border-amber-500/30 bg-card p-6 sm:p-7 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                <Link2 className="w-4 h-4"/>
+                Scam DNA Cluster Match
+              </div>
+              <h2 className="text-lg font-bold text-foreground">
+                {dnaData.family?.title || "Linked Reported Scholarship Listings"}
+              </h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {dnaData.family?.status && (<span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${dnaData.family.status === "APPROVED"
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25"
+                    : dnaData.family.status === "REJECTED"
+                        ? "bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-border"
+                        : "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25"}`}>
+                  {dnaData.family.status === "APPROVED" ? "Approved Campaign" : dnaData.family.status === "PENDING" ? "Pending Moderator Review" : "Rejected"}
+                </span>)}
+              {dnaData.family?.canViewPublicFamily && (<Link href={`/family/${dnaData.family.id}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-primary text-white text-xs font-semibold hover:opacity-90 transition-opacity">
+                  View Family Page
+                  <ExternalLink className="w-3.5 h-3.5"/>
+                </Link>)}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+              Why These Reported Listings Matched:
+            </span>
+            <ul className="space-y-1.5 text-xs">
+              {(dnaData.matchedIdentifiers || []).map((ident, idx) => (<li key={`${ident.type}-${idx}`} className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 border border-border/70">
+                  <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold text-[10px]">
+                    {ident.type}
+                  </span>
+                  <span className="text-foreground">
+                    Shared reported identifier: <strong className="font-mono">{ident.value}</strong>
+                  </span>
+                </li>))}
+              {typeof dnaData.maxSimilarity === "number" && dnaData.maxSimilarity >= 0.5 && (<li className="flex items-center gap-2 p-2.5 rounded-xl bg-muted/40 border border-border/70">
+                  <span className="px-2 py-0.5 rounded bg-primary/15 text-primary font-bold text-[10px]">
+                    TEXT SIMILARITY
+                  </span>
+                  <span className="text-foreground">
+                    3-gram template text similarity: <strong>{Math.round(dnaData.maxSimilarity * 100)}%</strong>
+                  </span>
+                </li>)}
+            </ul>
+          </div>
+
+          {(dnaData.linkedReports?.length ?? 0) > 0 && (<div className="space-y-2">
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                Other Linked Reported Scans ({dnaData.linkedReports.length}):
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {dnaData.linkedReports.slice(0, 6).map((peer) => (<Link key={peer.id} href={`/report/${peer.id}`} className="p-3 rounded-xl border border-border bg-muted/20 hover:bg-muted/40 transition-colors flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground truncate">{peer.title || "Scholarship Scan"}</p>
+                      <p className="text-[11px] font-mono text-muted-foreground truncate">{peer.domain || "Text-only scan"}</p>
+                    </div>
+                    <span className="shrink-0 font-bold text-rose-600 dark:text-rose-400">
+                      {peer.riskScore}/100
+                    </span>
+                  </Link>))}
+              </div>
+            </div>)}
+        </div>)}
 
       {/* Categorized Findings Tabs */}
       <div className="space-y-4">

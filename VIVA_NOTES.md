@@ -141,3 +141,47 @@ A client can send any fake `X-Forwarded-For: 1.2.3.4` header on every request to
 
 **Q3. How do you detect unprefixed UPI handles like `grant@okaxis` without falsely flagging `admissions@harvard.edu` or `help@gmail.com`?**
 Normal emails almost always end with a public DNS top-level domain after `@` (like `.edu`, `.com`, `.org`, `.in`), whereas Indian UPI VPAs use bank handle suffixes (`@okaxis`, `@ybl`, `@oksbi`, `@paytm`) with no dot after `@`. We only flag `user@handle` when there is no dot in the handle suffix AND the same clause mentions payment/transfer words (`pay`, `send`, `fee`, `rupees`, etc.).
+
+
+---
+
+## Batch 3: Scam DNA core
+
+### What changed
+- **Prisma schema & PostgreSQL migration (`20261205172729_add_scam_dna`):**
+  - Updated [prisma/schema.prisma](prisma/schema.prisma) with three models:
+    - `ScamFamily` (`id`, unique `slug`, `title`, `status` defaulting to `"PENDING"` for `PENDING | APPROVED | REJECTED`, `summary`, timestamps, `reports`)
+    - `Identifier` (`id`, `type` for `UPI | PHONE | EMAIL | DOMAIN`, normalized `value`, unique `[type, value]`)
+    - `ScanIdentifier` join table (`scanReportId`, `identifierId`, `rawMatch`, unique `[scanReportId, identifierId]`)
+  - Added `scamFamilyId`, `dnaMatchInfo`, `scamFamily` relation, and `identifiers` relation to `ScanReport`.
+- **Identifier extraction & normalization ([lib/dna/extract.js](lib/dna/extract.js)):**
+  - Implemented `extractScamIdentifiers`, `extractUpiIds`, `extractIndianPhones` (`normalizeIndianPhone` normalizing valid Indian mobile numbers to `+91XXXXXXXXXX`), `extractEmails`, and `extractDomains` (`normalizeDomain`).
+  - Kept UPI handles (`grant@okaxis`) strictly separate from dot-domain email addresses (`admissions@harvard.edu`, `help@gmail.com`).
+  - Added `isOfficialOrWhitelistedDomain` (reusing `legit-scholarships.json` and `accredited-orgs.js`) and `isSharedHostDomain` (`SHARED_HOST_DOMAINS`: `gmail.com`, `forms.gle`, `bit.ly`, `sites.google.com`, etc.) so official sites and shared platforms never link unrelated reports by hostname, while full scammer email addresses (`scammer@gmail.com`) still link.
+- **Scam DNA clustering, thresholds & family merging ([lib/dna/match.js](lib/dna/match.js)):**
+  - Implemented `linkScanReportToScamDna` with `DNA_SIMILARITY_THRESHOLD = 0.5` and minimum length guards (`MIN_SIMILARITY_TOKENS = 15`, `MIN_SIMILARITY_CHARS = 80`) reusing `tokenizeText`, `generateShingles`, and `calculateJaccardSimilarity` from [lib/analyzers/copied-content-analyzer.js](lib/analyzers/copied-content-analyzer.js).
+  - Enforces `isSuspiciousForDna` so `LOWER_RISK` / official scans never join a `ScamFamily`.
+  - Runs family creation, joining, and multi-family merging inside `prisma.$transaction`, moving all reports into one surviving `ScamFamily` and deleting absorbed empty families when a new report bridges existing families.
+- **Non-blocking scan integration & server-side masked report UI:**
+  - Updated [lib/engine.js](lib/engine.js) to run `linkScanReportToScamDna` in a `try/catch` after saving the `ScanReport`, ensuring a DNA failure never breaks a scan.
+  - Added `maskIdentifierValue` and `sanitizeDnaDataForViewer` to [lib/mask.js](lib/mask.js) and updated [app/report/[id]/page.js](app/report/[id]/page.js) + [components/report-view.js](components/report-view.js) to explain why reports matched (identifier type/masked value and 3-gram similarity percentage) while hiding `REJECTED` clusters and masking all UPI/phone/email values on the server for non-admins.
+- Added [tests/batch3-scam-dna.test.js](tests/batch3-scam-dna.test.js) (10 tests verifying extraction, UPI/email separation, anti-false-link guards, 0.5 Jaccard linking, family merging, error resilience, and server-side masking).
+
+### Syllabus units
+- **Unit III** (server-side analysis & matching pipeline after scan, dynamic report page data loading), **Unit IV** (PostgreSQL relational database modeling with Prisma many-to-many join table and atomic `$transaction` merges), **Unit VI** (security via server-side PII masking before serialization, Vitest integration testing).
+
+### How it works, in simple words
+- **Why normalize identifiers first:** Scammers write the same Indian phone number as `09876543210`, `98765-43210`, or `+91 98765 43210`. `normalizeIndianPhone` converts all of them to `+919876543210` before saving to `Identifier`, so Prisma finds an exact index match immediately.
+- **Why full email links but `gmail.com` does not:** Thousands of people use `gmail.com` or `forms.gle`, so linking by those hostnames would falsely connect unrelated listings. By indexing the full email (`scammer@gmail.com`) in `Identifier` (`EMAIL`) and ignoring shared hosts in `extractDomains`, only scans reusing that exact mailbox link.
+- **How two families merge like connected components:** If Family A (`R1`, `R2`) and Family B (`R3`, `R4`) exist separately and a new report `R5` shares a UPI ID with `R1` and a phone number with `R3`, `linkScanReportToScamDna` reassigns all `ScanReport` rows from the absorbed family to the surviving family inside one PostgreSQL transaction and removes the empty duplicate family.
+
+### Likely viva questions
+
+**Q1. Why use a join table (`ScanIdentifier`) between `ScanReport` and `Identifier` instead of storing a comma-separated string column on `ScanReport`?**
+With a normalized `Identifier` table (`@@unique([type, value])`) and `ScanIdentifier` join table, finding every other report sharing a UPI ID or phone number uses an indexed SQL lookup rather than scanning and parsing JSON/strings on every row in the database, and automatically prevents duplicate `(scanReportId, identifierId)` links.
+
+**Q2. How do you make sure a bug or database hiccup in Scam DNA matching never breaks the scholarship scanner?**
+In `lib/engine.js`, the `ScanReport` is persisted first, and `linkScanReportToScamDna(createdReport.id)` runs afterwards wrapped in its own `try/catch`. Even if an identifier lookup or merge throws an error, `runScholarshipAnalysis` logs the error and still returns the completed risk report and `reportId` to the student.
+
+**Q3. How does your extractor avoid confusing `grant@okaxis` with an email address or `admissions@harvard.edu` with a UPI ID?**
+Internet email domains always contain at least one dot (`@harvard.edu`, `@gmail.com`), while Indian UPI VPA handles have a dotless PSP suffix (`@okaxis`, `@ybl`, `@oksbi`). `extractUpiIds` uses a negative lookahead forbidding a dot-label after the handle and checks known UPI suffixes or payment words nearby, while `extractEmails` requires a valid dotted domain and skips whitelisted `.edu`/`.gov`/official domains.

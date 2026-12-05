@@ -27,12 +27,17 @@ model ScanReport {
   analyzerResults String   // JSON serialized breakdown per analyzer
   flags           String   // JSON serialized array of all detected flags with severity
   metadata        String?  // JSON: emails found, forms found, SSL status, domain age
+  scamFamilyId    String?
+  dnaMatchInfo    String?  // JSON: matched identifiers, text similarity, and linked report explanations
+  scamFamily      ScamFamily?      @relation(fields: [scamFamilyId], references: [id], onDelete: SetNull)
+  identifiers     ScanIdentifier[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([domain])
   @@index([riskScore])
   @@index([createdAt])
+  @@index([scamFamilyId])
 }
 
 // Stores community reported suspicious scholarship links
@@ -106,4 +111,48 @@ model Session {
 
   @@index([token])
   @@index([userId])
+}
+
+// Clustered campaign of linked suspicious scholarship reports (Scam DNA)
+model ScamFamily {
+  id        String       @id @default(cuid())
+  slug      String       @unique
+  title     String
+  status    String       @default("PENDING") // PENDING | APPROVED | REJECTED
+  summary   String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  reports   ScanReport[]
+
+  @@index([status])
+  @@index([slug])
+}
+
+// Normalized contact/payment/domain identifier extracted from scans
+model Identifier {
+  id        String           @id @default(cuid())
+  type      String           // UPI | PHONE | EMAIL | DOMAIN
+  value     String           // normalized value
+  createdAt DateTime         @default(now())
+  reports   ScanIdentifier[]
+
+  @@unique([type, value])
+  @@index([type])
+  @@index([value])
+}
+
+// Join table linking normalized identifiers to specific scan reports
+model ScanIdentifier {
+  id           String     @id @default(cuid())
+  scanReportId String
+  identifierId String
+  rawMatch     String?
+  createdAt    DateTime   @default(now())
+
+  scanReport   ScanReport @relation(fields: [scanReportId], references: [id], onDelete: Cascade)
+  identifier   Identifier @relation(fields: [identifierId], references: [id], onDelete: Cascade)
+
+  @@unique([scanReportId, identifierId])
+  @@index([identifierId])
+  @@index([scanReportId])
 }

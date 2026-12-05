@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { getServerSessionUser } from "@/lib/auth";
-import { maskTextIdentifiers, sanitizeScanReportForViewer } from "@/lib/mask";
+import { maskTextIdentifiers, sanitizeScanReportForViewer, sanitizeDnaDataForViewer } from "@/lib/mask";
 import { MAX_CONTRIBUTIONS } from "@/lib/risk";
 import { classifyRiskLevel } from "@/lib/types";
 import { ReportView } from "@/components/report-view";
@@ -42,6 +42,39 @@ export default async function ReportPage({ params }) {
     const [report, viewer] = await Promise.all([
         prisma.scanReport.findUnique({
             where: { id },
+            include: {
+                scamFamily: {
+                    select: {
+                        id: true,
+                        slug: true,
+                        title: true,
+                        status: true,
+                        summary: true,
+                        reports: {
+                            orderBy: { createdAt: "desc" },
+                            take: 20,
+                            select: {
+                                id: true,
+                                title: true,
+                                domain: true,
+                                riskScore: true,
+                                createdAt: true,
+                            },
+                        },
+                    },
+                },
+                identifiers: {
+                    include: {
+                        identifier: {
+                            select: {
+                                id: true,
+                                type: true,
+                                value: true,
+                            },
+                        },
+                    },
+                },
+            },
         }),
         getServerSessionUser(),
     ]);
@@ -60,6 +93,7 @@ export default async function ReportPage({ params }) {
     };
     let flags = [];
     let metadata = {};
+    let dnaMatchInfo = null;
     try {
         topReasons = JSON.parse(report.topReasons);
     }
@@ -84,7 +118,48 @@ export default async function ReportPage({ params }) {
     catch {
         metadata = {};
     }
-    const formattedReport = {
+    try {
+        dnaMatchInfo = report.dnaMatchInfo ? JSON.parse(report.dnaMatchInfo) : null;
+    }
+    catch {
+        dnaMatchInfo = null;
+    }
+    const siblingReports = (report.scamFamily?.reports || []).filter((r) => r.id !== report.id);
+    const rawMatchedIdentifiers = Array.isArray(dnaMatchInfo?.matchedIdentifiers)
+        ? dnaMatchInfo.matchedIdentifiers
+        : [];
+    const dnaData = report.scamFamily || rawMatchedIdentifiers.length > 0
+        ? {
+            family: report.scamFamily
+                ? {
+                    id: report.scamFamily.id,
+                    slug: report.scamFamily.slug,
+                    title: report.scamFamily.title,
+                    status: report.scamFamily.status,
+                    summary: report.scamFamily.summary,
+                    canViewPublicFamily: report.scamFamily.status === "APPROVED",
+                    memberCount: (report.scamFamily.reports || []).length,
+                }
+                : null,
+            matchedBy: Array.isArray(dnaMatchInfo?.matchedBy) ? dnaMatchInfo.matchedBy : [],
+            matchedIdentifiers: rawMatchedIdentifiers,
+            maxSimilarity: typeof dnaMatchInfo?.maxSimilarity === "number" ? dnaMatchInfo.maxSimilarity : null,
+            linkedReports: siblingReports.map((r) => ({
+                id: r.id,
+                title: r.title,
+                domain: r.domain,
+                riskScore: r.riskScore,
+                verdict: classifyRiskLevel(r.riskScore),
+                createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+            })),
+            extractedIdentifiers: (report.identifiers || []).map((si) => ({
+                type: si.identifier.type,
+                value: si.identifier.value,
+            })),
+        }
+        : null;
+    const safeDnaData = sanitizeDnaDataForViewer(dnaData, isAdmin);
+    const reportForViewer = {
         ...report,
         verdict: classifyRiskLevel(report.riskScore),
         confidence: report.confidence,
@@ -94,8 +169,11 @@ export default async function ReportPage({ params }) {
         metadata,
         createdAt: report.createdAt.toISOString(),
     };
-    const safeReport = sanitizeScanReportForViewer(formattedReport, isAdmin);
+    delete reportForViewer.dnaMatchInfo;
+    delete reportForViewer.identifiers;
+    delete reportForViewer.scamFamily;
+    const safeReport = sanitizeScanReportForViewer(reportForViewer, isAdmin);
     return (<div className="w-full px-4 sm:px-6 lg:px-8 py-10">
-      <ReportView report={safeReport} isAdminView={isAdmin}/>
+      <ReportView report={safeReport} dnaData={safeDnaData} isAdminView={isAdmin}/>
     </div>);
 }
