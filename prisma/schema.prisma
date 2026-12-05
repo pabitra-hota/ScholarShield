@@ -1,13 +1,14 @@
 // ScholarShield Prisma Schema
-// Database: SQLite (runs locally with zero setup)
+// Database: PostgreSQL (Vercel Postgres in production, SQLite locally)
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // Stores results of each analyzed scholarship
