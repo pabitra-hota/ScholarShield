@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/banner.svg" alt="ScholarShield: checks scholarship offers for scam signs" width="100%"></p>
+<p align="center"><img src="docs/banner.svg" alt="Yellow punched card for ScholarShield: finds the scam in a scholarship offer" width="640"></p>
 
 <p align="center">
   <a href="https://scholarshield-five.vercel.app">Live demo</a> |
