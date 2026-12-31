@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 280" width="1120" height="280" role="img" aria-label="ScholarShield: Checks scholarship offers for scam signs"><style>
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@keyframes in{from{opacity:0}}
+@keyframes up{from{opacity:0;transform:translateY(8px)}}
+@keyframes blink{50%{opacity:0}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes grow{from{transform:scaleX(0)}}
+
+.a{animation:in .5s backwards}
+.u{animation:up .5s backwards}
+.g{animation:grow .7s backwards;transform-box:fill-box;transform-origin:left}
+.d{stroke-dasharray:1;animation:draw 2.2s ease-out backwards}
+.gauge{stroke-dasharray:var(--v) 1;animation:gauge 1.6s ease-out .9s backwards}
+.sw{animation:sweep 3.2s ease-in-out infinite alternate}
+.fly{animation:fly 1.8s linear infinite backwards}
+.off{animation:off 6s infinite}.on{animation:on 6s infinite}
+.ph{animation:ph 7.2s linear infinite}
+.cell{animation:cell 7.2s infinite backwards}
+.b{animation:blink 1.1s steps(1) infinite}
+.type{animation:type 1.2s steps(20) backwards}
+@keyframes gauge{from{stroke-dasharray:0 1}}
+@keyframes sweep{from{transform:translateY(0)}to{transform:translateY(var(--h))}}
+@keyframes fly{0%{transform:translateX(0);opacity:0}15%,85%{opacity:1}100%{transform:translateX(74px);opacity:0}}
+@keyframes off{0%,45%{opacity:1}50%,95%{opacity:0}100%{opacity:1}}
+@keyframes on{0%,45%{opacity:0}50%,95%{opacity:1}100%{opacity:0}}
+@keyframes ph{from{transform:translateX(0)}to{transform:translateX(324px)}}
+@keyframes cell{0%{opacity:.12}2%,92%{opacity:1}100%{opacity:.12}}
+@keyframes type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style><rect x=".5" y=".5" width="1119" height="279" rx="15.5" fill="#0d1117" stroke="#30363d"/><path class="d" pathLength="1" d="M16 1H1104" stroke="#6ea8ff" stroke-width="2.5"/><text x="48" y="118" font-size="50" fill="#e6edf3" font-weight="800" text-anchor="start" >ScholarShield</text><text x="48" y="158" font-size="21" fill="#8b949e" font-weight="400" text-anchor="start" >Checks scholarship offers for scam signs</text><rect x="48" y="186" width="83" height="28" rx="14" fill="#6ea8ff" fill-opacity=".1" stroke="#6ea8ff" stroke-opacity=".4"/><text x="89" y="205.04" font-size="14" fill="#e6edf3" font-weight="400" text-anchor="middle" class="m" >Next.js</text><rect x="141" y="186" width="74" height="28" rx="14" fill="#6ea8ff" fill-opacity=".1" stroke="#6ea8ff" stroke-opacity=".4"/><text x="178" y="205.04" font-size="14" fill="#e6edf3" font-weight="400" text-anchor="middle" class="m" >Prisma</text><rect x="225" y="186" width="49" height="28" rx="14" fill="#6ea8ff" fill-opacity=".1" stroke="#6ea8ff" stroke-opacity=".4"/><text x="250" y="205.04" font-size="14" fill="#e6edf3" font-weight="400" text-anchor="middle" class="m" >Zod</text><rect x="284" y="186" width="74" height="28" rx="14" fill="#6ea8ff" fill-opacity=".1" stroke="#6ea8ff" stroke-opacity=".4"/><text x="322" y="205.04" font-size="14" fill="#e6edf3" font-weight="400" text-anchor="middle" class="m" >Vitest</text><g transform="translate(618 48) scale(1.2)"><rect x="0" y="4" width="212" height="142" rx="8" fill="#161b22" stroke="#30363d"/><rect class="g" style="animation-delay:1.00s" x="10" y="66" width="180" height="20" rx="4" fill="#ff6b6b" fill-opacity=".22"/><rect class="g" style="animation-delay:1.35s" x="10" y="90" width="166" height="20" rx="4" fill="#ff6b6b" fill-opacity=".22"/><text x="16" y="32" font-size="12" fill="#8b949e" font-weight="400" text-anchor="start" class="m" >Congratulations! You won</text><text x="16" y="56" font-size="12" fill="#8b949e" font-weight="400" text-anchor="start" class="m" >a Rs 50,000 scholarship.</text><text x="16" y="80" font-size="12" fill="#e6edf3" font-weight="400" text-anchor="start" class="m" >Pay Rs 499 to release it</text><text x="16" y="104" font-size="12" fill="#e6edf3" font-weight="400" text-anchor="start" class="m" >UPI: demo-grant@okaxis</text><text x="16" y="128" font-size="12" fill="#8b949e" font-weight="400" text-anchor="start" class="m" >Last date: today</text><rect class="sw" style="--h:124px" x="1" y="12" width="210" height="2" fill="#6ea8ff"/><path d="M242 96A58 58 0 0 1 358 96" fill="none" stroke="#30363d" stroke-width="12" stroke-linecap="round"/><path class="gauge" style="--v:.65" pathLength="1" d="M242 96A58 58 0 0 1 358 96" fill="none" stroke="#ff6b6b" stroke-width="12" stroke-linecap="round"/><g class="a" style="animation-delay:2.00s"><text x="300" y="92" font-size="34" fill="#e6edf3" font-weight="700" text-anchor="middle" >65</text><text x="300" y="122" font-size="13" fill="#ff6b6b" font-weight="600" text-anchor="middle" >high risk</text></g></g></svg>
